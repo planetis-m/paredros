@@ -29,7 +29,7 @@ permissions:
 env:
   NIMONY_REPO: https://github.com/nim-lang/nimony
   # A commit on nim-lang/nimony master; the fetch fails if it ever becomes unreachable.
-  NIMONY_COMMIT: 95afaa04c950bca65dd34054e39aba68956b14ff
+  NIMONY_COMMIT: 428144da2278c4f17da613a4aaf40379e58de1a9
 
 jobs:
   build:
