@@ -209,9 +209,13 @@ proc agents*(sessionPath: string): seq[Agent] =
   files.sort()
   result = @[]
   for p in files:
-    # a missing or unreadable .meta.json leaves the description empty
-    var meta = parseJson(try: readFile(p.changeFileExt(".meta.json")) except: "")
-    let description = if meta.hasError: "" else: meta{"description"}.getStr
+    # a missing or malformed .meta.json leaves the description empty
+    let mp = p.changeFileExt(".meta.json")
+    var description = ""
+    if fileExists(mp):
+      # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
+      var meta = parseFile(mp)
+      if not meta.hasError: description = meta{"description"}.getStr
     let recs = readJsonl(p)
     var prompt = ""
     if recs.len > 0 and recs[0].`type` == "user":

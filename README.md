@@ -256,9 +256,6 @@ Server:
 - `paredros serve` listens on every interface, not on 127.0.0.1 only (see
   the warning above), because std/httpserver's `listenHttp` takes no address
   (bug-reports/113).
-- A port in use stops paredros with a failed assertion, not a message,
-  because std/ioring's `listenTcp` asserts that bind succeeds
-  (bug-reports/109).
 - A refused request or a missing file (421, 403, 404, 501) gets an empty
   answer, not an HTML error page; files have no Last-Modified and are never a
   304; a target that climbs above the pages (`/../x`) is a 400, not a 404.
@@ -285,6 +282,9 @@ Files and JSON:
   JSON. std/json has no pretty printer and no ASCII mode.
 - Why a config file, a request body or the model's answer is not JSON is
   told in std/json's own message, the only one it gives.
+- A JSON file paredros reads (the config, the ledger, a draft, a brief) that exists
+  but cannot be opened stops paredros with std/json's message, because
+  std/json's `parseFile` quits then (nimony-bugs-llms#327).
 - Times are read only as `YYYY-MM-DDTHH:MM:SS`, with a fraction, then `Z`,
   `±HH:MM` or no zone, and a time with no zone is taken as UTC, not local
   time, because std/times has no parse (bug-reports/119).

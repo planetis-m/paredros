@@ -382,10 +382,11 @@ proc run*(s: Server) =
   # GAP: listens on every interface, not on 127.0.0.1 only (the Host check
   # and the token still hold), because std/httpserver's listenHttp takes no
   # address (bug-reports/113-listenhttp-cannot-choose-listen-address).
-  # GAP: a port in use stops paredros with a failed assertion, not a message,
-  # because std/ioring's listenTcp asserts that bind succeeds
-  # (bug-reports/109-listentcp-asserts-on-busy-port).
-  var listener = listenHttp(uint16(s.port), s.tags)
+  var listener =
+    try: listenHttp(uint16(s.port), s.tags)
+    except ErrorCode as e:
+      stderr.writeLine "paredros: cannot listen on port " & $s.port & " (" & $e & ")"
+      quit 1
   s.port = int(boundPort(listener.fd))   # the Host check needs the real one when port was 0
   let url = "http://127.0.0.1:" & $s.port & "/"
   echo "serving " & url & "  (Ctrl+C to stop)"

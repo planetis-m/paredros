@@ -29,11 +29,11 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
   if not fileExists(p):
     return if path.len > 0: err[Config, string]("no config file " & p)
            else: ok[Config, string](defaults())
-  let text = try: readFile(p) except: ""
   # GAP: the reason a file is not JSON is std/json's text ("p(1, 11) Error:
-  # ..."), because that is the only message std/json gives (README,
-  # Limitations).
-  var raw = parseJson(text, p)
+  # ..."), because that is the only message std/json gives, and a file that
+  # exists but cannot be opened stops paredros, because std/json's parseFile
+  # quits then (nimony-bugs-llms#327; README, Limitations).
+  var raw = parseFile(p)
   if raw.hasError: return err[Config, string]("cannot read " & p & ": " & raw.errorMsg)
   let top = raw.root
   var cmp = top    # the compare object; top itself until one is found

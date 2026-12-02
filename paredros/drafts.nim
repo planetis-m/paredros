@@ -49,7 +49,7 @@ type DraftRecord = object
   ## A draft as its JSON file holds it.
   item: int
   did, question, option: string
-  code, brief: Opt[string]
+  code, brief: string
 
 # -------------------------------------------------------------------- drafts
 
@@ -58,19 +58,19 @@ proc readDraft(sid, p: string): Result[Draft, string] =
   ## code, brief}, with its id, its key and the text that is pasted into the
   ## session. The error says why the file is no draft.
   let id = extractFilename(p).changeFileExt("")
-  let text = try: readFile(p) except: ""
-  var tree = parseJson(text, p)
+  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
+  var tree = parseFile(p)
   var rec = DraftRecord()
   if not tree.hasError:
     try:
-      rec = fromJson(tree, DraftRecord, JsonOptions(allowExtraKeys: true))
+      rec = fromJson(tree, DraftRecord)
     except:
       discard   # tree.errorMsg says why
   if tree.hasError: return err[Draft, string]("cannot read " & p & ": " & tree.errorMsg)
   let tag = toHex(sha256(sid & "/" & id)).substr(0, 5).toLowerAscii
   result = ok[Draft, string](Draft(
     id: id, item: rec.item, did: rec.did, question: rec.question, option: rec.option,
-    code: rec.code.get(""), brief: rec.brief.get(""), decision: $rec.item & ":" & rec.did,
+    code: rec.code, brief: rec.brief, decision: $rec.item & ":" & rec.did,
     tag: tag, text: rec.question & "\nMy decision: " & rec.option & ". (" & tag & ", approved by me)"))
 
 proc allDrafts*(sid: string): Result[seq[Draft], string] =
@@ -137,8 +137,7 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
   # printer (README, Limitations).
   let record = quote(DraftRecord(
     item: item, did: did, question: collapse(question), option: collapse(option),
-    code: if code.len > 0: some(code) else: none[string](),
-    brief: if brief.len > 0: some(brief) else: none[string]()))
+    code: code, brief: brief))
   try:
     writeAtomic(p, record)
   except:

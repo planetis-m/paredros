@@ -328,17 +328,13 @@ proc loadLedger*(sid: string): Result[Ledger, string] =
   let p = ledgerPath(sid)
   if not fileExists(p):
     return ok[Ledger, string](Ledger(items: @[], seen: initTable[string, int]()))
-  var text = ""
-  try:
-    text = readFile(p)
-  except ErrorCode as e:
-    return err[Ledger, string]("cannot read the work items in " & p & " (" & $e &
-                               "); it is left as it is")
+  # GAP: one that exists but cannot be opened stops paredros, because
+  # std/json's parseFile quits then (nimony-bugs-llms#327; README, Limitations).
+  var tree = parseFile(p)
   var led = Ledger(items: @[], seen: initTable[string, int]())
-  var tree = parseJson(text)
   if not tree.hasError:
     try:
-      led = fromJson(tree, Ledger, JsonOptions(allowExtraKeys: true))
+      led = fromJson(tree, Ledger)
     except:
       discard   # tree.errorMsg says why
   if tree.hasError:
@@ -560,9 +556,11 @@ proc parse*(b: JsonNode): Opt[Brief] =
 
 proc load*(sid: string; n: int): Opt[Cached] =
   ## Item n's cached brief; none when there is none or it cannot be read.
-  let text = try: readFile(cachePath(sid, n)) except: ""
-  var tree = parseJson(text)
+  let p = cachePath(sid, n)
   result = none[Cached]()
+  if not fileExists(p): return
+  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
+  var tree = parseFile(p)
   if not tree.hasError:
     try:
       let c = fromJson(tree, CachedRecord, Lenient)

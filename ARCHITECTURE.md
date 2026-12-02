@@ -175,7 +175,7 @@ An indented file reads the same.
 
 ```
 {"item": 63, "did": "<decision id>", "question": "<question>", "option": "<the chosen answer>",
- "code": "<code tip the page showed>" or null, "brief": "<brief inputs hash the page showed>" or null}
+ "code": "<code tip the page showed>" or "", "brief": "<brief inputs hash the page showed>" or ""}
 ```
 
 The text pasted into the session is built from it, never stored:

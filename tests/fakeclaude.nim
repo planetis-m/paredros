@@ -54,7 +54,8 @@ proc main() =
   var raw, answer = ""
   var split: seq[PlanItem] = @[]
   var housekeeping: seq[string] = @[]
-  var plan = parseJson(try: readFile(getEnv("FAKE_PLAN")) except: "{}")
+  let pf = getEnv("FAKE_PLAN")
+  var plan = if pf.len > 0: parseFile(pf) else: parseJson("{}")
   if not plan.hasError and plan.root.kind == JObject:
     for k, v in pairs(plan.root):
       case k

@@ -46,7 +46,7 @@ block a_draft_is_a_record_and_its_text_is_derived:
     of "did": assert v.getStr == "abc"
     of "question": assert v.getStr == "Q with a line?", "a newline cannot become a fact line"
     of "option": assert v.getStr == "Yes"
-    of "code", "brief": assert v.kind == JNull, k & " is null"
+    of "code", "brief": assert v.getStr == "", k & " is empty"
     else: discard
   assert keys == @["item", "did", "question", "option", "code", "brief"], "the record's keys"
   let tg = dr.get(Draft()).tag

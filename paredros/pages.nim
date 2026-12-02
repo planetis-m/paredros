@@ -350,8 +350,10 @@ proc indexPage(d: Work): Html =
 proc builtTips*(dest: string): Opt[Table[int, string]] =
   ## {item: code tip} as the last build into dest found them, for the page's
   ## stale marks; none when there is no build or its tips.json cannot be read.
-  let text = try: readFile(dest & "/tips.json") except: ""
-  var tree = parseJson(text)
+  let p = dest & "/tips.json"
+  if not fileExists(p): return none[Table[int, string]]()
+  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
+  var tree = parseFile(p)
   if tree.hasError: return none[Table[int, string]]()
   var tips = initTable[int, string]()
   try:
