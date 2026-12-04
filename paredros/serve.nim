@@ -201,13 +201,32 @@ proc bare(status: int): Reply =
   # Limitations).
   Reply(status: status, body: "", kind: "", noStore: false)
 
-proc json(status: int; body: string): Reply =
-  ## A JSON response (body is JSON text), never cached.
-  Reply(status: status, body: body, kind: "application/json", noStore: true)
+type
+  ErrorRes = object
+    error: string
+  OkRes = object
+    ok: bool
+  DraftsRes = object
+    drafts: seq[DraftState]
+  DecideRes = object
+    id, text: string
+  DraftErrorRes = object
+    draft: Opt[DraftState]
+    error: string
+  SendRes = object
+    draft: Opt[DraftState]
+    text: string
+  AskRes = object
+    html: string
+    refused: seq[string]
+
+proc json[T](status: int; body: T): Reply =
+  ## A JSON response, never cached.
+  Reply(status: status, body: quote(body), kind: "application/json", noStore: true)
 
 proc failed(why: string): Reply =
   ## A 500 that tells the page what went wrong instead of hanging it.
-  json(500, "{\"error\": " & quote(runeSubStr(why, 0, 400)) & "}")
+  json(500, ErrorRes(error: runeSubStr(why, 0, 400)))
 
 proc refusal(s: Server; c: HttpConnection): Opt[Reply] =
   ## Why the request is refused before it is looked at; none when it may go on.
@@ -285,7 +304,7 @@ proc act(s: Server; path, body: string): Reply =
     # code tips as the last build found them; /send checks live
     let all = draftsState(s.sid, s.spath, builtTips(s.dest))
     if all.isErr: return failed(all.error(""))
-    result = json(200, "{\"drafts\": " & quote(all.get(@[])) & "}")
+    result = json(200, DraftsRes(drafts: all.get(@[])))
   of "/decide":
     let item = number(q{"item"})
     if item.isNone: return failed("the item is not a number")
@@ -294,8 +313,7 @@ proc act(s: Server; path, body: string): Reply =
     let dr = decide(s.sid, s.spath, item.get(0), q{"did"}.getStr, q{"question"}.getStr,
                     q{"option"}.getStr, code = q{"ref"}.getStr, brief = q{"brief"}.getStr)
     if dr.isErr: return failed(dr.error(""))
-    result = json(200, "{\"id\": " & quote(dr.get(Draft()).id) & ", \"text\": " &
-                       quote(dr.get(Draft()).text) & "}")
+    result = json(200, DecideRes(id: dr.get(Draft()).id, text: dr.get(Draft()).text))
   of "/withdraw":
     let w = withdraw(s.sid, s.spath, q{"id"}.getStr)
     if w.isErr:
@@ -303,21 +321,19 @@ proc act(s: Server; path, body: string): Reply =
       let c = check(s.sid, s.spath, q{"id"}.getStr)
       if c.isOk and c.get(Verdict()).draft.isSome and
           c.get(Verdict()).draft.get(DraftState()).delivered.isSome:
-        return json(409, "{\"draft\": " & quote(c.get(Verdict()).draft) &
-                         ", \"error\": " & quote(w.error("")) & "}")
+        return json(409, DraftErrorRes(draft: c.get(Verdict()).draft, error: w.error("")))
       return failed(w.error(""))
-    result = json(200, "{\"ok\": true}")
+    result = json(200, OkRes(ok: true))
   of "/send":
     # the one re-check; every answer carries the draft's state
     let checked = check(s.sid, s.spath, q{"id"}.getStr)
     if checked.isErr: return failed(checked.error(""))
     let v = checked.get(Verdict())
     result = if v.why.isNone:
-               json(200, "{\"draft\": " & quote(v.draft) & ", \"text\": " &
-                         quote(v.draft.get(DraftState()).text) & "}")
+               json(200, SendRes(draft: v.draft, text: v.draft.get(DraftState()).text))
              else:
                json(if v.draft.isSome: 409 else: 404,
-                    "{\"draft\": " & quote(v.draft) & ", \"error\": " & quote(v.why.get("")) & "}")
+                    DraftErrorRes(draft: v.draft, error: v.why.get("")))
   else:
     # /ask; no item (the index page) is 0
     let it = q{"item"}
@@ -333,8 +349,7 @@ proc act(s: Server; path, body: string): Reply =
     let answer = ask(s, prompt)
     if answer.isErr: return failed(answer.error(""))
     let (text, denied) = answer.get(("", newSeq[string]()))
-    result = json(200, "{\"html\": " & quote($markdown(text)) & ", \"refused\": " &
-                       quote(denied) & "}")
+    result = json(200, AskRes(html: $markdown(text), refused: denied))
 
 # ------------------------------------------------------------------- serving
 
@@ -385,11 +400,10 @@ proc run*(s: Server) =
   var listener =
     try: listenHttp(uint16(s.port), s.tags)
     except ErrorCode as e:
-      stderr.writeLine "paredros: cannot listen on port " & $s.port & " (" & $e & ")"
+      stderr.writeLine &("paredros: cannot listen on port ", s.port, " (", e, ")")
       quit 1
   s.port = int(boundPort(listener.fd))   # the Host check needs the real one when port was 0
-  let url = "http://127.0.0.1:" & $s.port & "/"
-  echo "serving " & url & "  (Ctrl+C to stop)"
+  echo &("serving http://127.0.0.1:", s.port, "/  (Ctrl+C to stop)")
   flushFile(stdout)   # whoever waits for the address gets it now
   submit(delay(acceptLoop(listener, s)), 0)
   while true: sleep(1000)   # the pool's threads serve the connections

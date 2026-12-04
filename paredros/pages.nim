@@ -230,15 +230,15 @@ proc itemPage(r: WorkItem; d: Work; prev, next: Opt[int];
   # The top holds only the way out; the way on is the row at the end. Previous
   # and next stay reachable by Alt+Left / Alt+Right through <link rel> in the head.
   var rels: seq[Html] = @[]
-  for (rel, n) in [("prev", prev), ("next", next)]:
+  for (rel, n) in {"prev": prev, "next": next}:
     if n.isSome:
-      rels.add tag("link", [attr("rel", rel), attr("href", "i" & $n.get(0) & ".html")])
+      rels.add tag("link", [attr("rel", rel), attr("href", &("i", n.get(0), ".html"))])
   var finish = Html("")
   if next.isSome:
     let nxt = next.get(0)
     let t = titles.getOrDefault(nxt, "")
-    finish = tag("a", [attr("href", "i" & $nxt & ".html"),
-                       attr("title", "#" & $nxt & " " & t.replace("`", "") & " (Alt+Right)")],
+    finish = tag("a", [attr("href", &("i", nxt, ".html")),
+                       attr("title", &("#", nxt, " ", t.replace("`", ""), " (Alt+Right)"))],
                  tag("span", [attr("class", "et")], tag("span", [attr("class", "k")], "Next item"),
                      tag("span", [attr("class", "t")],
                          tag("span", [attr("class", "no")], "#" & $nxt), inline(t))),
@@ -271,9 +271,9 @@ proc itemPage(r: WorkItem; d: Work; prev, next: Opt[int];
 
 # --------------------------------------------------------------------- index
 
-const Lanes = [("decide", "Waiting for your decision"),
-                ("review", "Needs another review"),
-                ("clear", "Nothing open")]
+const Lanes = {"decide": "Waiting for your decision",
+               "review": "Needs another review",
+               "clear": "Nothing open"}
   ## The index's lanes, each key with its heading; the order never changes.
 
 proc lane*(b: Brief): string =
@@ -349,7 +349,6 @@ proc builtTips*(dest: string): Opt[Table[int, string]] =
   ## stale marks; none when there is no build or its tips.json cannot be read.
   let p = dest & "/tips.json"
   if not fileExists(p): return none[Table[int, string]]()
-  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
   var tree = parseFile(p)
   if tree.hasError: return none[Table[int, string]]()
   var tips = initTable[int, string]()
@@ -400,8 +399,9 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
       let i = nums.find(r.n)
       let prev = if i > 0: some(nums[i - 1]) else: none[int]()
       let next = if i + 1 < nums.len: some(nums[i + 1]) else: none[int]()
-      doing = "write " & dest & "/i" & $r.n & ".html"
-      writeAtomic(dest & "/i" & $r.n & ".html", $itemPage(r, d, prev, next, titles))
+      let p = &(dest, "/i", r.n, ".html")
+      doing = "write " & p
+      writeAtomic(p, $itemPage(r, d, prev, next, titles))
     # the pages' CSS and JS, beside them so file mode works too
     for (name, text) in pageAssets:
       doing = "write " & dest & "/" & name

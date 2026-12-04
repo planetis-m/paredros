@@ -58,7 +58,6 @@ proc readDraft(sid, p: string): Result[Draft, string] =
   ## code, brief}, with its id, its key and the text that is pasted into the
   ## session. The error says why the file is no draft.
   let id = extractFilename(p).changeFileExt("")
-  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
   var tree = parseFile(p)
   var rec = DraftRecord()
   if not tree.hasError:
@@ -71,7 +70,8 @@ proc readDraft(sid, p: string): Result[Draft, string] =
   result = ok[Draft, string](Draft(
     id: id, item: rec.item, did: rec.did, question: rec.question, option: rec.option,
     code: rec.code, brief: rec.brief, decision: $rec.item & ":" & rec.did,
-    tag: tag, text: rec.question & "\nMy decision: " & rec.option & ". (" & tag & ", approved by me)"))
+    tag: tag, text: &(rec.question, "\nMy decision: ", rec.option, ". (", tag,
+                      ", approved by me)")))
 
 proc allDrafts*(sid: string): Result[seq[Draft], string] =
   ## The session's drafts, by number; withdrawn ones and files of other

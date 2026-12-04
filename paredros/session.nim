@@ -213,7 +213,6 @@ proc agents*(sessionPath: string): seq[Agent] =
     let mp = p.changeFileExt(".meta.json")
     var description = ""
     if fileExists(mp):
-      # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
       var meta = parseFile(mp)
       if not meta.hasError: description = meta{"description"}.getStr
     let recs = readJsonl(p)

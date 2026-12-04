@@ -18,20 +18,20 @@ proc outDir*(): string =
 proc state*(kind, sid: string): string =
   ## The one place a session's state folder is named: $STATE/<kind>/<first 8
   ## of the id>. kind is review, briefs, directions or scratch.
-  outDir() & "/" & kind & "/" & sid.substr(0, 7)
+  &(outDir(), "/", kind, "/", sid.substr(0, 7))
 
 proc writeAtomic*(p, text: string) {.raises.} =
   ## Write a file whole or not at all: a reader never sees half of it. Raises
   ## the ErrorCode of a failed write.
-  let tmp = parentDir(p) & "/." & extractFilename(p) & ".tmp"
+  let tmp = &(parentDir(p), "/.", extractFilename(p), ".tmp")
   writeFile(tmp, text)
   moveFile(path(tmp), path(p))
 
 const
   companionPrompt* = slurp("../companion.md")
     ## The companion's system prompt, built into the binary.
-  pageAssets* = [("paredros.css", slurp("../static/paredros.css")),
-                 ("paredros.js", slurp("../static/paredros.js"))]
+  pageAssets* = {"paredros.css": slurp("../static/paredros.css"),
+                 "paredros.js": slurp("../static/paredros.js")}
     ## The pages' CSS and JS, built into the binary: (file name, contents).
 
 # ---------------------------------------------------------------------- text
@@ -85,8 +85,8 @@ proc newCompanionId*(): string {.raises.} =
   var hex = ""
   for b in bytes: hex.add toHex(b)
   let h = hex.toLowerAscii
-  result = h.substr(0, 7) & "-" & h.substr(8, 11) & "-" & h.substr(12, 15) & "-" &
-           h.substr(16, 19) & "-" & h.substr(20, 31)
+  result = &(h.substr(0, 7), "-", h.substr(8, 11), "-", h.substr(12, 15), "-",
+             h.substr(16, 19), "-", h.substr(20, 31))
   let p = outDir() & "/companions"
   createDir(path(parentDir(p)))
   var f: File

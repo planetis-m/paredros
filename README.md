@@ -282,9 +282,6 @@ Files and JSON:
   JSON. std/json has no pretty printer and no ASCII mode.
 - Why a config file, a request body or the model's answer is not JSON is
   told in std/json's own message, the only one it gives.
-- A JSON file paredros reads (the config, the ledger, a draft, a brief) that exists
-  but cannot be opened stops paredros with std/json's message, because
-  std/json's `parseFile` quits then (nimony-bugs-llms#327).
 - Times are read only as `YYYY-MM-DDTHH:MM:SS`, with a fraction, then `Z`,
   `±HH:MM` or no zone, and a time with no zone is taken as UTC, not local
   time, because std/times has no parse (bug-reports/119).

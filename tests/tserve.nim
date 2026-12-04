@@ -110,7 +110,7 @@ block posts_need_the_token_and_our_origin:
                  token = runToken).status == 403, "another site's page"
   let ours = request("POST", "/drafts", "{}", headers = ["Origin: http://127.0.0.1:" & port],
                      token = runToken)
-  assert ours.status == 200 and ours.json and ours.body == "{\"drafts\": []}", "our page"
+  assert ours.status == 200 and ours.json and ours.body == "{\"drafts\":[]}", "our page"
   assert post("/build", "{}").status == 403, "only the five actions"
 
 block the_built_pages:
@@ -147,7 +147,7 @@ block copy_makes_the_same_checks_as_send:
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,
     "already sent: " & r.body
   r = post("/send", "{\"id\": \"d99\"}")
-  assert r.status == 404 and r.body == "{\"draft\": null, \"error\": \"no such draft\"}", r.body
+  assert r.status == 404 and r.body == "{\"draft\":null,\"error\":\"no such draft\"}", r.body
   # forged ids are refused, not written or deleted
   assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " & quote(q) &
               ", \"option\": \"Yes\"}").status == 500, "a forged decision id"

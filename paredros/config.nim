@@ -30,9 +30,7 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
     return if path.len > 0: err[Config, string]("no config file " & p)
            else: ok[Config, string](defaults())
   # GAP: the reason a file is not JSON is std/json's text ("p(1, 11) Error:
-  # ..."), because that is the only message std/json gives, and a file that
-  # exists but cannot be opened stops paredros, because std/json's parseFile
-  # quits then (nimony-bugs-llms#327; README, Limitations).
+  # ..."), because that is the only message std/json gives (README, Limitations).
   var raw = parseFile(p)
   if raw.hasError: return err[Config, string]("cannot read " & p & ": " & raw.errorMsg)
   let top = raw.root
@@ -79,4 +77,4 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
 
 proc expand*(text, scratch: string): string =
   ## A compare text with {scratch} and {home} filled in.
-  text.multiReplace([("{scratch}", scratch), ("{home}", home())])
+  text.multiReplace({"{scratch}": scratch, "{home}": home()})

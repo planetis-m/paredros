@@ -181,7 +181,7 @@ proc alnumBefore(text: string; i: int): bool =
 proc inline*(text: string): Html =
   ## One line of inline Markdown as HTML. Code spans, escapes and links are set
   ## aside first, so emphasis never reaches into them; the rest is escaped.
-  let text = text.multiReplace([(SlotOpen, ""), (SlotClose, "")])
+  let text = text.multiReplace({SlotOpen: "", SlotClose: ""})
   var slots: seq[Html] = @[]
   var output = ""
   var caps: seq[Capture] = @[]
@@ -456,7 +456,7 @@ proc blocks(lines: seq[string]; tight = false): seq[Html] =
 
 proc markdown*(src: string): Html =
   ## Markdown in the subset above as HTML blocks, one per line.
-  let lines = src.multiReplace([("\r\n", "\n"), ("\r", "\n"), ("\t", "    ")]).split('\n')
+  let lines = src.multiReplace({"\r\n": "\n", "\r": "\n", "\t": "    "}).split('\n')
   result = join(blocks(lines), "\n")
 
 # --------------------------------------------------------------------- diffs
@@ -464,11 +464,11 @@ proc markdown*(src: string): Html =
 proc svg*(paths: string; size = 16; stroke = "1.6"; cls = ""): Html =
   ## An inline icon: constant path data written in the code. `stroke` is
   ## written as given.
-  let c = if cls.len > 0: " class=\"" & cls & "\"" else: ""
-  raw("<svg" & c & " width=\"" & $size & "\" height=\"" & $size &
-      "\" viewBox=\"0 0 20 20\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" " &
-      "stroke-width=\"" & stroke & "\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" &
-      paths & "</svg>")
+  let c = if cls.len > 0: &(" class=\"", cls, "\"") else: ""
+  raw(&("<svg", c, " width=\"", size, "\" height=\"", size,
+        "\" viewBox=\"0 0 20 20\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" ",
+        "stroke-width=\"", stroke, "\" stroke-linecap=\"round\" stroke-linejoin=\"round\">",
+        paths, "</svg>"))
 
 let
   chev = svg("<path d=\"M7.5 4.5L13 10l-5.5 5.5\"/>", 16, "2", "chev")

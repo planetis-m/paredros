@@ -321,8 +321,6 @@ proc loadLedger*(sid: string): Result[Ledger, string] =
   let p = ledgerPath(sid)
   if not fileExists(p):
     return ok[Ledger, string](Ledger(items: @[], seen: initTable[string, int]()))
-  # GAP: one that exists but cannot be opened stops paredros, because
-  # std/json's parseFile quits then (nimony-bugs-llms#327; README, Limitations).
   var tree = parseFile(p)
   var led = Ledger(items: @[], seen: initTable[string, int]())
   if not tree.hasError:
@@ -375,17 +373,19 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     if led.seen.getOrDefault(t.key, -1) != fp:
       handle[t.key] = "T" & $(new.len + 1)
       let said = if t.texts.len > 0: clip(t.texts[^1]) else: "(nothing yet)"
-      new.add Offer(key: t.key, fingerprint: fp, line: handle.getOrDefault(t.key, "") &
-                    " the human: \"" & clip(t.human) & "\" The session, last: \"" & said & "\"")
+      new.add Offer(key: t.key, fingerprint: fp,
+                    line: &(handle.getOrDefault(t.key, ""), " the human: \"", clip(t.human),
+                            "\" The session, last: \"", said, "\""))
   var count = 0
   for a in src.agents:
     if led.seen.getOrDefault(a.key, -1) != 0:
       inc count
       handle[a.key] = "A" & $count
       let report = clip(a.report)
-      new.add Offer(key: a.key, fingerprint: 0, line: handle.getOrDefault(a.key, "") &
-                    " agent \"" & a.agent.description & "\". Its task: \"" & clip(a.agent.prompt) &
-                    "\" Its report: \"" & (if report.len > 0: report else: "(none yet)") & "\"")
+      new.add Offer(key: a.key, fingerprint: 0,
+                    line: &(handle.getOrDefault(a.key, ""), " agent \"", a.agent.description,
+                            "\". Its task: \"", clip(a.agent.prompt), "\" Its report: \"",
+                            if report.len > 0: report else: "(none yet)", "\""))
   count = 0
   for c in src.commits:
     if led.seen.getOrDefault(c.key, -1) != 0:
@@ -395,8 +395,9 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
       let by = if agent in handle: " by " & handle.getOrDefault(agent, "")
                elif agent in where: " by the agent in item " & $where.getOrDefault(agent, 0)
                else: ""
-      new.add Offer(key: c.key, fingerprint: 0, line: handle.getOrDefault(c.key, "") &
-                    " commit" & by & " in " & c.repo & ": \"" & c.subject & "\"")
+      new.add Offer(key: c.key, fingerprint: 0,
+                    line: &(handle.getOrDefault(c.key, ""), " commit", by, " in ", c.repo,
+                            ": \"", c.subject, "\""))
   if new.len == 0: return ok[Ledger, string](led)
   var lines: seq[string] = @[]
   for x in new:
@@ -551,7 +552,6 @@ proc load*(sid: string; n: int): Opt[Cached] =
   let p = cachePath(sid, n)
   result = none[Cached]()
   if not fileExists(p): return
-  # GAP: parseFile quits on a file that cannot be opened (nimony-bugs-llms#327).
   var tree = parseFile(p)
   if not tree.hasError:
     try:
