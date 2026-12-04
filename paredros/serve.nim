@@ -14,19 +14,17 @@ import std/crypto/sysrand
 import state, session, config, render, brief, pages, drafts, companion
 
 const
+  Ask = """The human is reading the review page for work item #{n} ("{title}").
+{brief}
+{quote}Their question: {question}
+
+Answer in the review page's chat ("Who you write for", "How to answer"): what it
+means, whether it matters to them and why, and whether it needs their decision or
+the agents should settle it by the repository's conventions."""
   Actions = ["/ask", "/decide", "/send", "/withdraw", "/drafts"]   # the only POSTs
   RebuildAfter = 20   # seconds: the index is rebuilt at most this often
   ContentTypes = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
                   ".json": "application/json"}
-
-func askPrompt(n: int; title, brief, quote, question: string): string =
-  &("The human is reading the review page for work item #",
-    if n != 0: $n else: "?", " (\"", title, "\").\n",
-    brief, "\n",
-    quote, "Their question: ", question, "\n\n", """
-Answer in the review page's chat ("Who you write for", "How to answer"): what it
-means, whether it matters to them and why, and whether it needs their decision or
-the agents should settle it by the repository's conventions.""")
 
 # ------------------------------------------------------------------- prompts
 
@@ -344,8 +342,12 @@ proc act(s: Server; path, body: string): Reply =
     let question = q{"question"}.getStr
     let quoteLine = if selected.len > 0: &("They selected this text on the page:\n> ", selected, "\n")
                     else: ""
-    let prompt = askPrompt(n.get(0), q{"title"}.getStr, briefText(s.sid, n.get(0)), quoteLine,
-                           unicode.strip(if question.len > 0: question else: "What does this mean?"))
+    let prompt = Ask.multiReplace({
+      "{n}": if n.get(0) != 0: $n.get(0) else: "?",
+      "{title}": q{"title"}.getStr,
+      "{brief}": briefText(s.sid, n.get(0)),
+      "{quote}": quoteLine,
+      "{question}": unicode.strip(if question.len > 0: question else: "What does this mean?")})
     let answer = ask(s, prompt)
     if answer.isErr: return failed(answer.error(""))
     let (text, denied) = answer.get(("", newSeq[string]()))

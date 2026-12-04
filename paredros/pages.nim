@@ -121,8 +121,9 @@ proc qact(cfg: Config): Html =
                                         cfg.users, ". Be short."))],
                       [toHtml("Explain the options")]),
                button([attr("class", "tb grill"),
-                       attr("data-q", &("""Grill me on this decision before I choose: check the facts the options rest on
-against """, against, ". Only the points that could change my choice."))],
+                       attr("data-q", &("Grill me on this decision before I choose: check the ",
+                                        "facts the options rest on against ", against,
+                                        ". Only the points that could change my choice."))],
                       [toHtml("Grill me")]))
 
 let qstate = tag("div", [attr("class", "qstate"), attr("aria-live", "polite"),
