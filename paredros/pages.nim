@@ -112,20 +112,17 @@ let own* = tag("li", [attr("class", "own"), attr("role", "radio"), attr("aria-ch
   ## The last radio: its field is where you focus it, and focusing or typing
   ## selects it.
 
-const
-  ExplainQ = "Explain these options and what each would mean for {users}. Be short."
-  GrillQ = "Grill me on this decision before I choose: check the facts the options rest on " &
-           "against {against}. Only the points that could change my choice."
-
 proc qact(cfg: Config): Html =
   ## The two chat helpers under a decision: explain the options, grill me.
   let against = if cfg.spec.len > 0: "the spec and the evidence" else: "the evidence"
   result = tag("div", [attr("class", "qact"), attr("hidden", true)],
                button([attr("class", "tb explain"),
-                       attr("data-q", ExplainQ.replace("{users}", cfg.users))],
+                       attr("data-q", &("Explain these options and what each would mean for ",
+                                        cfg.users, ". Be short."))],
                       [toHtml("Explain the options")]),
                button([attr("class", "tb grill"),
-                       attr("data-q", GrillQ.replace("{against}", against))],
+                       attr("data-q", &("""Grill me on this decision before I choose: check the facts the options rest on
+against """, against, ". Only the points that could change my choice."))],
                       [toHtml("Grill me")]))
 
 let qstate = tag("div", [attr("class", "qstate"), attr("aria-live", "polite"),
