@@ -16,8 +16,8 @@ import state, session, config, render, brief, pages, drafts, companion
 const
   Actions = ["/ask", "/decide", "/send", "/withdraw", "/drafts"]   # the only POSTs
   RebuildAfter = 20   # seconds: the index is rebuilt at most this often
-  ContentTypes = [(".html", "text/html"), (".css", "text/css"), (".js", "text/javascript"),
-                  (".json", "application/json")]
+  ContentTypes = {".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+                  ".json": "application/json"}
 
 func askPrompt(n: int; title, brief, quote, question: string): string =
   &("The human is reading the review page for work item #",

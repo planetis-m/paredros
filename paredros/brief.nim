@@ -25,12 +25,12 @@ type
     ## The lists of a brief, in the order the page shows them.
     OpenDecisions, SpecConflicts, NeedsReview, BugRisks, DecisionsMade
 
-const Sections*: array[Section, tuple[key, heading: string]] = [
-  ("open_decisions", "Decisions for you"),
-  ("spec_conflicts", "Contradicts the spec"),
-  ("needs_review", "Needs another review"),
-  ("bug_risks", "Could cause more bugs"),
-  ("decisions_made", "Decisions made")]
+const Sections*: array[Section, tuple[key, heading: string]] = {
+  "open_decisions": "Decisions for you",
+  "spec_conflicts": "Contradicts the spec",
+  "needs_review": "Needs another review",
+  "bug_risks": "Could cause more bugs",
+  "decisions_made": "Decisions made"}
   ## Each list's key in the brief's JSON and its heading on the page.
 
 func splitPrompt(existing, material: string): string =
@@ -62,28 +62,31 @@ Rules:
 
 # The answers' JSON schemas, as the text `claude --json-schema` is given.
 const
-  SplitSchema* = """{"type": "object", "required": ["items", "housekeeping"], """ &
-    """"properties": {"items": {"type": "array", "items": {"type": "object", "properties": """ &
-    """{"title": {"type": "string"}, "id": {"type": "integer"}, "sources": {"type": "array", """ &
-    """"items": {"type": "string"}}}, "required": ["title", "id", "sources"]}}, """ &
-    """"housekeeping": {"type": "array", "items": {"type": "string"}}}}"""
+  SplitSchema* = """
+{"type": "object", "required": ["items", "housekeeping"], "properties": {
+  "items": {"type": "array", "items": {"type": "object",
+    "properties": {"title": {"type": "string"}, "id": {"type": "integer"},
+      "sources": {"type": "array", "items": {"type": "string"}}},
+    "required": ["title", "id", "sources"]}},
+  "housekeeping": {"type": "array", "items": {"type": "string"}}}}"""
     ## The split's answer: items (an id, or 0 and a title; source handles) and housekeeping.
-  BriefSchema* = """{"type": "object", "required": ["summary", "open_decisions", """ &
-    """"spec_conflicts", "needs_review", "bug_risks", "decisions_made"], "properties": """ &
-    """{"summary": {"type": "string"}, "open_decisions": {"type": "array", "items": """ &
-    """{"type": "object", "properties": {"question": {"type": "string"}, "reason": """ &
-    """{"type": "string"}, "spec": {"type": "string"}, "source": {"type": "string"}, """ &
-    """"options": {"type": "array", "items": {"type": "string"}}, "recommended": """ &
-    """{"type": "integer"}}, "required": ["question", "reason", "spec", "source", "options", """ &
-    """"recommended"]}}, "spec_conflicts": {"type": "array", "items": {"type": "object", """ &
-    """"properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": """ &
-    """["text", "source"]}}, "needs_review": {"type": "array", "items": {"type": "object", """ &
-    """"properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": """ &
-    """["text", "source"]}}, "bug_risks": {"type": "array", "items": {"type": "object", """ &
-    """"properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": """ &
-    """["text", "source"]}}, "decisions_made": {"type": "array", "items": {"type": "object", """ &
-    """"properties": {"text": {"type": "string"}, "why": {"type": "string"}, "source": """ &
-    """{"type": "string"}}, "required": ["text", "why", "source"]}}}}"""
+  BriefSchema* = """
+{"type": "object", "required": ["summary", "open_decisions", "spec_conflicts", "needs_review", "bug_risks", "decisions_made"], "properties": {
+  "summary": {"type": "string"},
+  "open_decisions": {"type": "array", "items": {"type": "object",
+    "properties": {"question": {"type": "string"}, "reason": {"type": "string"},
+      "spec": {"type": "string"}, "source": {"type": "string"},
+      "options": {"type": "array", "items": {"type": "string"}}, "recommended": {"type": "integer"}},
+    "required": ["question", "reason", "spec", "source", "options", "recommended"]}},
+  "spec_conflicts": {"type": "array", "items": {"type": "object",
+    "properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": ["text", "source"]}},
+  "needs_review": {"type": "array", "items": {"type": "object",
+    "properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": ["text", "source"]}},
+  "bug_risks": {"type": "array", "items": {"type": "object",
+    "properties": {"text": {"type": "string"}, "source": {"type": "string"}}, "required": ["text", "source"]}},
+  "decisions_made": {"type": "array", "items": {"type": "object",
+    "properties": {"text": {"type": "string"}, "why": {"type": "string"}, "source": {"type": "string"}},
+    "required": ["text", "why", "source"]}}}}"""
     ## A brief: the summary and the five lists.
 
 # ------------------------------------------------------------------ material
