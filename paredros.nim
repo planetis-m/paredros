@@ -12,8 +12,7 @@ import paredros/[state, session, config, brief, work, serve]
 
 proc fail(message: string) {.noreturn.} =
   ## An error result: `paredros: <message>` on stderr, and exit 1.
-  stderr.writeLine "paredros: " & message
-  quit 1
+  quit "paredros: " & message
 
 proc runBrief(sid, spath: string; cfg: Config; numbers: seq[int]; model: string; force: bool;
               jobs: int) =

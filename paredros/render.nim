@@ -22,7 +22,7 @@
 ## takes the longest match: where a pattern would lean on backtracking, it is
 ## written so that the one reading is the intended one.
 
-import std/[strutils, parseutils, unicode, rex, opt]
+import std/[strutils, parseutils, unicode, rex, opt, xmltree]
 import state
 
 type
@@ -46,17 +46,9 @@ proc raw*(markup: string): Html =
   ## A constant piece of markup written in the code (an icon), trusted as is.
   Html(markup)
 
-proc esc(s: string): string =
-  ## Text for HTML content or an attribute value: <, >, & and quotes escaped.
-  result = newStringOfCap(s.len)
-  for c in s:
-    case c
-    of '&': result.add "&amp;"
-    of '<': result.add "&lt;"
-    of '>': result.add "&gt;"
-    of '"': result.add "&quot;"
-    of '\'': result.add "&#x27;"
-    else: result.add c
+func esc(s: string): string {.inline.} =
+  ## Text for HTML content or an attribute value: <, >, & and quotes escaped (std/xmltree's `escape`).
+  xmltree.escape(s)
 
 proc toHtml*(s: string): Html =
   ## Text as HTML: escaped.

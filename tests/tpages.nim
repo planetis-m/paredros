@@ -88,7 +88,7 @@ block build_shows_brief_code_and_sources:
   # no config: no spec note, no compare button; the helpers speak of the project's users
   assert "No Spec line" notin page
   assert "class=\"paredros-acts\"" notin page
-  assert "would mean for the project&#x27;s users" in page
+  assert "would mean for the project&apos;s users" in page
   let cfg = config.load("", example())
   assert cfg.isOk, cfg.error("")
   page = readText(buildInto(Sid, dest, some(cfg.get(defaults()))) & "/i1.html")

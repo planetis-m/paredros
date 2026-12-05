@@ -40,10 +40,15 @@ proc collapse*(text: string): string =
   ## The words of text (split at Unicode white space) joined by single spaces.
   # GAP: \x1c..\x1f do not separate words, because std/unicode's white space
   # list leaves out these separators (README, Limitations).
-  var words: seq[string] = @[]
-  for w in unicode.splitWhitespace(text):
-    if w.len > 0: words.add w
-  result = words.join(" ")
+  result = newStringOfCap(text.len)
+  var gap = false
+  for r in runes(text):
+    if isWhiteSpace(r):
+      gap = result.len > 0
+    else:
+      if gap: result.add ' '
+      gap = false
+      result.add r
 
 proc quoteJson*[T](value: T): string =
   ## value (a string, a number, a seq or an object of them) as JSON text, on

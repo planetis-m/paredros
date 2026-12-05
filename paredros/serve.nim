@@ -402,8 +402,7 @@ proc run*(s: Server) =
   var listener =
     try: listenHttp(uint16(s.port), s.tags)
     except ErrorCode as e:
-      stderr.writeLine &("paredros: cannot listen on port ", s.port, " (", e, ")")
-      quit 1
+      quit &("paredros: cannot listen on port ", s.port, " (", e, ")")
   s.port = int(boundPort(listener.fd))   # the Host check needs the real one when port was 0
   echo &("serving http://127.0.0.1:", s.port, "/  (Ctrl+C to stop)")
   flushFile(stdout)   # whoever waits for the address gets it now
