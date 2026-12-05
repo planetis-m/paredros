@@ -76,7 +76,7 @@ proc setup*(sid, spath: string;
   # GAP: written on one line, not indented, and non-ASCII text as it is, not
   # \u-escaped, because std/json has no pretty printer and no ASCII mode
   # (README, Limitations).
-  let settings = quote(Settings(permissions: Permissions(allow: allowed, deny: denied)))
+  let settings = quoteJson(Settings(permissions: Permissions(allow: allowed, deny: denied)))
   let sfile = briefs & "/companion-settings.json"   # one per session: two servers never share it
   try:
     writeFile(sfile, settings)

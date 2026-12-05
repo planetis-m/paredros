@@ -220,7 +220,7 @@ type
 
 proc json[T](status: int; body: T): Reply =
   ## A JSON response, never cached.
-  Reply(status: status, body: quote(body), kind: "application/json", noStore: true)
+  Reply(status: status, body: quoteJson(body), kind: "application/json", noStore: true)
 
 proc failed(why: string): Reply =
   ## A 500 that tells the page what went wrong instead of hanging it.
@@ -272,7 +272,7 @@ proc page(s: Server; c: HttpConnection): Result[Reply, string] =
     # <script src> passes the Host check, but its browser says cross-site
     # (no header at all: an old browser, or curl)
     let site = c.requestHeader("Sec-Fetch-Site")
-    let js = "window.PAREDROS={token:" & quote(s.token) & "};"
+    let js = "window.PAREDROS={token:" & quoteJson(s.token) & "};"
     result = if c.countRequestHeader("Sec-Fetch-Site") > 0 and site notin ["same-origin", "none"]:
                ok[Reply, string](bare(403))
              else:
@@ -338,7 +338,7 @@ proc act(s: Server; path, body: string): Reply =
     let n = if it.kind == JNull or (it.kind == JString and it.getStr == ""): some(0)
             else: number(it)
     if n.isNone: return failed("the item is not a number")
-    let selected = unicode.strip(q{"quote"}.getStr)
+    let selected = unicode.strip(q{"quoteJson"}.getStr)
     let question = q{"question"}.getStr
     let quoteLine = if selected.len > 0: &("They selected this text on the page:\n> ", selected, "\n")
                     else: ""

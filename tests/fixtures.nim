@@ -50,41 +50,41 @@ proc obj*(fields: openArray[(string, string)]): string =
   result = "{"
   for i, (k, v) in fields:
     if i > 0: result.add ", "
-    result.add quote(k) & ": " & v
+    result.add quoteJson(k) & ": " & v
   result.add "}"
 
 proc user*(text, ts: string; cwd = ""): string =
   ## A message the human typed, with cwd if given.
-  var f = @[("type", quote"user"), ("timestamp", quote(ts)), ("origin", obj([("kind", quote"human")])),
-            ("uuid", quote("u-" & ts)), ("message", obj([("content", quote(text))]))]
-  if cwd.len > 0: f.add ("cwd", quote(cwd))
+  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)), ("origin", obj([("kind", quoteJson"human")])),
+            ("uuid", quoteJson("u-" & ts)), ("message", obj([("content", quoteJson(text))]))]
+  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
   result = obj(f)
 
 proc tool*(name, id: string; input: openArray[(string, string)]): string =
   ## A tool_use block's members (name, id, input) for assistant().
-  obj([("type", quote"tool_use"), ("name", quote(name)), ("id", quote(id)), ("input", obj(input))])
+  obj([("type", quoteJson"tool_use"), ("name", quoteJson(name)), ("id", quoteJson(id)), ("input", obj(input))])
 
 proc bash*(id, command: string): string =
   ## A Bash tool use, for assistant().
-  tool("Bash", id, [("command", quote(command))])
+  tool("Bash", id, [("command", quoteJson(command))])
 
 proc assistant*(ts: string; text = ""; tool = ""; cwd = ""): string =
   ## A record of the session speaking: a text
   ## block, a tool_use block (see tool and bash), or both; with cwd if given.
   var content: seq[string] = @[]
-  if text.len > 0: content.add obj([("type", quote"text"), ("text", quote(text))])
+  if text.len > 0: content.add obj([("type", quoteJson"text"), ("text", quoteJson(text))])
   if tool.len > 0: content.add tool
-  var f = @[("type", quote"assistant"), ("timestamp", quote(ts)),
+  var f = @[("type", quoteJson"assistant"), ("timestamp", quoteJson(ts)),
             ("message", obj([("content", "[" & content.join(", ") & "]")]))]
-  if cwd.len > 0: f.add ("cwd", quote(cwd))
+  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
   result = obj(f)
 
 proc toolResult*(id, ts: string; cwd = ""): string =
   ## The record of a tool call's result, made at ts.
-  var f = @[("type", quote"user"), ("timestamp", quote(ts)),
-            ("message", obj([("content", "[" & obj([("type", quote"tool_result"),
-              ("tool_use_id", quote(id)), ("content", quote"ok")]) & "]")]))]
-  if cwd.len > 0: f.add ("cwd", quote(cwd))
+  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)),
+            ("message", obj([("content", "[" & obj([("type", quoteJson"tool_result"),
+              ("tool_use_id", quoteJson(id)), ("content", quoteJson"ok")]) & "]")]))]
+  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
   result = obj(f)
 
 proc writeJsonl*(p: string; recs: openArray[string]) =
@@ -131,15 +131,15 @@ proc fake*(split: openArray[(string, seq[string])] = []; brief = ""; raw = ""): 
   var housekeeping = "[]"
   for (key, handles) in split:
     var hs: seq[string] = @[]
-    for h in handles: hs.add quote(h)
+    for h in handles: hs.add quoteJson(h)
     if key == "housekeeping":
       housekeeping = "[" & hs.join(", ") & "]"
     elif key.len > 0 and key.allCharsInSet(Digits):
       items.add obj([("id", key), ("handles", "[" & hs.join(", ") & "]")])
     else:
-      items.add obj([("title", quote(key)), ("handles", "[" & hs.join(", ") & "]")])
+      items.add obj([("title", quoteJson(key)), ("handles", "[" & hs.join(", ") & "]")])
   writeText(tmp() & "/plan.json", obj([("split", "[" & items.join(", ") & "]"),
-    ("housekeeping", housekeeping), ("brief", quote(brief)), ("raw", quote(raw))]))
+    ("housekeeping", housekeeping), ("brief", quoteJson(brief)), ("raw", quoteJson(raw))]))
   let bin = (try: $paths.getCurrentDir() except: ".") & "/nimcache/tests/bin"
   try:
     putEnv("FAKE_PLAN", tmp() & "/plan.json")
@@ -221,22 +221,22 @@ proc setUp*() =
       "\"uuid\": \"u-2026-11-09T08:00:00Z\"", "\"uuid\": \"u0\""),
     assistant("2026-11-09T08:30:00Z", "The fix is done; the review agrees. Push it?"),
     user("looks fine, push it", "2026-11-09T08:31:00Z"),
-    obj([("type", quote"system"), ("subtype", quote"turn_duration"), ("timestamp", quote"2026-11-09T08:31:05Z")])])
+    obj([("type", quoteJson"system"), ("subtype", quoteJson"turn_duration"), ("timestamp", quoteJson"2026-11-09T08:31:05Z")])])
   let sub = proj & "/" & Sid & "/subagents"
   writeJsonl(sub & "/agent-a1111111111111111.jsonl", [
-    obj([("type", quote"user"), ("timestamp", quote"2026-11-09T08:01:00Z"),
-         ("message", obj([("content", quote("Fix it in " & wt))]))]),
+    obj([("type", quoteJson"user"), ("timestamp", quoteJson"2026-11-09T08:01:00Z"),
+         ("message", obj([("content", quoteJson("Fix it in " & wt))]))]),
     assistant("2026-11-09T08:04:30Z", tool = bash("t1", "cd " & wt & " && git commit -q -m x")),
     assistant("2026-11-09T08:10:00Z", tool = tool("SubagentHandback", "t2", [("message",
-      quote("## Fix\n\nThe default is **typed** in `sem`.\n\n- one\n- two\n"))]))])
+      quoteJson("## Fix\n\nThe default is **typed** in `sem`.\n\n- one\n- two\n"))]))])
   writeText(sub & "/agent-a1111111111111111.meta.json",
-            obj([("description", quote"Fix the field default crash"), ("finished", "true")]))
+            obj([("description", quoteJson"Fix the field default crash"), ("finished", "true")]))
   writeJsonl(sub & "/agent-a2222222222222222.jsonl", [
-    obj([("type", quote"user"), ("timestamp", quote"2026-11-09T08:12:00Z"),
-         ("message", obj([("content", quote"Review commit abc")]))]),
+    obj([("type", quoteJson"user"), ("timestamp", quoteJson"2026-11-09T08:12:00Z"),
+         ("message", obj([("content", quoteJson"Review commit abc")]))]),
     assistant("2026-11-09T08:20:00Z", "Verdict: well integrated.")])
   writeText(sub & "/agent-a2222222222222222.meta.json",
-            obj([("description", quote"Review field default typing"), ("finished", "true")]))
+            obj([("description", quoteJson"Review field default typing"), ("finished", "true")]))
 
   # one agent, no subagents: two fixes committed in its own checkout, the first amended
   let solo = root & "/solo/app"
@@ -256,7 +256,7 @@ proc setUp*() =
   discard sh(solo, ["git", "add", "."])
   discard sh(solo, ["git", "commit", "-q", "-m", "human: my notes"], "2026-11-09T10:25:00Z")
   writeJsonl(root & "/claude/projects/-solo/" & Solo & ".jsonl", [
-    user("fix the parser on empty input, then the quote escaping", "2026-11-09T10:00:00Z", solo),
+    user("fix the parser on empty input, then the quoteJson escaping", "2026-11-09T10:00:00Z", solo),
     assistant("2026-11-09T10:05:00Z", tool = bash("t1", "git add . && git commit -q -m 'parse: first try'"),
               cwd = solo),
     assistant("2026-11-09T10:07:00Z", "The parser now accepts empty input."),

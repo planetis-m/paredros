@@ -130,34 +130,34 @@ block copy_makes_the_same_checks_as_send:
   except:
     quit "cannot write the brief"
   # the page showed brief h1; it was rewritten before Save: the saved decision is out of date
-  let decide = "{\"item\": 7, \"did\": " & quote(did) & ", \"question\": " & quote(q) &
+  let decide = "{\"item\": 7, \"did\": " & quoteJson(did) & ", \"question\": " & quoteJson(q) &
                ", \"option\": \"Yes\", \"brief\": "
   var r = post("/decide", decide & "\"h1\"}")
   assert r.status == 200, "saved: " & r.body
   let id = idOf(r.body)
-  r = post("/send", "{\"id\": " & quote(id) & "}")
+  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
   assert r.status == 409, "out of date: " & r.body
   assert "\"stale\":[\"New evidence.\"]" in r.body, "the page repaints from it: " & r.body
   discard post("/decide", decide & "\"h2\"}")
-  r = post("/send", "{\"id\": " & quote(id) & "}")
+  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
   var sent = parseJson(r.body)
   assert r.status == 200 and sent{"text"}.getStr.splitLines[0] == q, "copied: " & r.body
   writeText(spath, before & user(sent{"text"}.getStr, "2026-11-09T09:00:00Z") & "\n")  # pasted
-  r = post("/send", "{\"id\": " & quote(id) & "}")
+  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,
     "already sent: " & r.body
   r = post("/send", "{\"id\": \"d99\"}")
   assert r.status == 404 and r.body == "{\"draft\":null,\"error\":\"no such draft\"}", r.body
   # forged ids are refused, not written or deleted
-  assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " & quote(q) &
+  assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " & quoteJson(q) &
               ", \"option\": \"Yes\"}").status == 500, "a forged decision id"
   assert post("/withdraw", "{\"id\": \"../../x\"}").status == 500, "a forged draft id"
-  r = post("/withdraw", "{\"id\": " & quote(id) & "}")
+  r = post("/withdraw", "{\"id\": " & quoteJson(id) & "}")
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,
     "Discard after pasting is refused; the page repaints it as sent: " & r.body
   writeText(spath, before)   # not pasted after all
-  assert post("/withdraw", "{\"id\": " & quote(id) & "}").status == 200, "Discard"
-  r = post("/decide", "{\"item\": 7, \"did\": \"other\", \"question\": " & quote(q) &
+  assert post("/withdraw", "{\"id\": " & quoteJson(id) & "}").status == 200, "Discard"
+  r = post("/decide", "{\"item\": 7, \"did\": \"other\", \"question\": " & quoteJson(q) &
            ", \"option\": \"No\"}")
   assert idOf(r.body) != id, "Discard never frees a number"
 
@@ -191,7 +191,7 @@ block the_question_carries_the_pages_brief:
   let again = argvOf(log, 1)
   assert again[again.find("--resume") + 1] == "fork-1" and "--fork-session" notin again,
     "later questions continue the fork"
-  r = post("/ask", """{"item": "", "quote": " the default ", "question": ""}""")
+  r = post("/ask", """{"item": "", "quoteJson": " the default ", "question": ""}""")
   assert "work item #? (\"\")" in prompts(log)[2] and "on the index page" in prompts(log)[2]
   assert "They selected this text on the page:\n> the default\n" in prompts(log)[2]
   assert "Their question: What does this mean?" in prompts(log)[2]

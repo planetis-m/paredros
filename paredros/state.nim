@@ -45,7 +45,7 @@ proc collapse*(text: string): string =
     if w.len > 0: words.add w
   result = words.join(" ")
 
-proc quote*[T](value: T): string =
+proc quoteJson*[T](value: T): string =
   ## value (a string, a number, a seq or an object of them) as JSON text, on
   ## one line: std/json's `toJson`, then `$`.
   var t = toJson(value)

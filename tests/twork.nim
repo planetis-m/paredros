@@ -138,13 +138,13 @@ block page_identity_survives_new_material_and_rewritten_briefs:
   # the human says more; a later run rewrites every brief and the model files all it
   # is shown under a new item: only the new turn is shown, and item 1 keeps its number
   let before = readText(spath)
-  writeText(spath, before & user("now the quote escaping", "2026-11-09T10:40:00Z") & "\n")
+  writeText(spath, before & user("now the quoteJson escaping", "2026-11-09T10:40:00Z") & "\n")
   let log = fake([("Quotes are escaped", @["C*", "T*", "A*"])], answer)
   discard runBrief(Solo, force = true)
   writeText(spath, before)
   let calls = prompts(log)
   assert "parse: accept empty input" notin calls[0], "a placed commit is not offered again"
-  assert "now the quote escaping" in calls[0], "the new turn is"
+  assert "now the quoteJson escaping" in calls[0], "the new turn is"
   let led2 = loadLedger(Solo).get(Ledger())
   assert titles(led2) == @[(1, "Parser accepts empty input"), (2, "Quotes are escaped")]
   for k in led.items[0].sources:

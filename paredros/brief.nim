@@ -465,7 +465,7 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     # GAP: written on one line, not indented, and non-ASCII text as it is, not
     # \u-escaped, because std/json has no pretty printer and no ASCII mode
     # (README, Limitations).
-    writeJson(ledgerPath(sid), quote(led))
+    writeJson(ledgerPath(sid), quoteJson(led))
   except ErrorCode as e:
     return err[Ledger, string]("cannot write the work items to " & ledgerPath(sid) &
                                " (" & $e & ")")
@@ -585,7 +585,7 @@ proc cachedJson(c: Cached): string =
   for e in lists[DecisionsMade]:
     b.decisions_made.add MadeRecord(text: e.text, why: e.why, source: e.source)
   # GAP: on one line and non-ASCII text as it is, as the ledger.
-  result = quote(CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model, brief: b))
+  result = quoteJson(CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model, brief: b))
 
 proc generate(r: WorkItem; d: Work; model = "opus";
               force = false): Result[(Cached, bool), string] =

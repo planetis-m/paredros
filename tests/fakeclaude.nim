@@ -47,7 +47,7 @@ proc main() =
       inc n
       dir = log & "/" & $n
     try:
-      writeFile(log & "/" & $n & "/argv", quote(argv))
+      writeFile(log & "/" & $n & "/argv", quoteJson(argv))
       writeFile(log & "/" & $n & "/prompt", prompt)
     except:
       quit "fake claude: cannot write the log"
@@ -91,10 +91,10 @@ proc main() =
       var hs: seq[string] = @[]
       for h in handles:
         if wanted(h, p.handles): hs.add h
-      items.add "{\"id\": " & $p.id & ", \"title\": " & quote(p.title) & ", \"sources\": " &
-        quote(hs) & "}"
+      items.add "{\"id\": " & $p.id & ", \"title\": " & quoteJson(p.title) & ", \"sources\": " &
+        quoteJson(hs) & "}"
     stdout.write "{\"result\": \"ok\", \"structured_output\": {\"items\": [" & items.join(", ") &
-      "], \"housekeeping\": " & quote(skipped) & "}}\n"
+      "], \"housekeeping\": " & quoteJson(skipped) & "}}\n"
   else:
     if schema != BriefSchema: quit "fake claude: a brief without its schema"
     stdout.write "{\"result\": \"ok\", \"structured_output\": " &

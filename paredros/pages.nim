@@ -37,9 +37,9 @@ let chatHtml = join([
                          attr("aria-label", "Close chat")], svg(Cross, 18))),
       tag("div", [attr("id", "paredros-log"), attr("role", "log"), attr("aria-live", "polite")]),
       tag("div", [attr("id", "paredros-form")],
-          tag("div", [attr("id", "paredros-qbox")], tag("blockquote", [attr("id", "paredros-quote")]),
+          tag("div", [attr("id", "paredros-qbox")], tag("blockquote", [attr("id", "paredros-quoteJson")]),
               tag("button", [attr("id", "paredros-unquote"), attr("type", "button"),
-                             attr("aria-label", "Remove quote")], svg(Cross, 16))),
+                             attr("aria-label", "Remove quoteJson")], svg(Cross, 16))),
           tag("label", [attr("class", "sr"), attr("for", "paredros-q")], "Your question"),
           tag("textarea", [attr("id", "paredros-q"), attr("placeholder", "Ask a question")]),
           tag("div", [attr("class", "row")], tag("span", [], "Ctrl+Enter to send"),
@@ -410,7 +410,7 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
     var tips = initOrderedTable[string, string]()
     for r in d.items: tips[$r.n] = r.code.tip
     doing = "write " & dest & "/tips.json"
-    writeAtomic(dest & "/tips.json", quote(tips))
+    writeAtomic(dest & "/tips.json", quoteJson(tips))
     doing = "write " & dest & "/index.html"
     writeAtomic(dest & "/index.html", $indexPage(d))
   except ErrorCode as e:

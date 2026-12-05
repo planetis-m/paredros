@@ -151,7 +151,7 @@ block page_identity_survives_new_material_and_rewritten_briefs:
   discard runBrief(Solo)
   let did = decisionId("Escape both?")
   let before = readText(spath)
-  writeText(spath, before & user("now the quote escaping", "2026-11-09T10:40:00Z") & "\n")
+  writeText(spath, before & user("now the quoteJson escaping", "2026-11-09T10:40:00Z") & "\n")
   discard fake([("Quotes are escaped", @["C*", "T*", "A*"])], answer)
   discard runBrief(Solo, force = true)
   let page = readText(buildInto(Solo, tmp() & "/id-out") & "/i1.html")

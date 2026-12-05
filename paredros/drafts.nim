@@ -135,7 +135,7 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
   let p = d & "/" & name & ".json"
   # GAP: written on one line, not indented, because std/json has no pretty
   # printer (README, Limitations).
-  let record = quote(DraftRecord(
+  let record = quoteJson(DraftRecord(
     item: item, did: did, question: collapse(question), option: collapse(option),
     code: code, brief: brief))
   try:

@@ -23,7 +23,7 @@ proc stateOf(sid, spath, id: string): DraftState =
 proc writeCache(sid: string; n: int; inputs: string) =
   ## Item n's cached brief, with these inputs and the summary "s".
   try:
-    writeJson(cachePath(sid, n), "{\"inputs\": " & quote(inputs) & ", \"brief\": {\"summary\": \"s\"}}")
+    writeJson(cachePath(sid, n), "{\"inputs\": " & quoteJson(inputs) & ", \"brief\": {\"summary\": \"s\"}}")
   except:
     quit "cannot write the brief"
 
@@ -92,7 +92,7 @@ block decisions_draft_stale_and_delivered:
   # another session's decision quoted here carries its own tag, not this draft's
   writeText(spath, before & user("the copied \"Q?\nMy decision: No. (" & dr.id &
                                  ", approved by me)\"", "2026-11-09T08:00:00Z") & "\n")
-  assert stateOf(Sid, spath, dr.id).delivered.isNone, "a quote of another draft is no delivery"
+  assert stateOf(Sid, spath, dr.id).delivered.isNone, "a quoteJson of another draft is no delivery"
   writeText(spath, before & user(again.text, "2026-11-09T09:00:00Z") & "\n")   # the human pasted it
   st = stateOf(Sid, spath, dr.id)
   assert st.delivered.get("").substr(0, 15) == "2026-11-09T09:00"
@@ -125,7 +125,7 @@ block a_decision_holds_across_a_new_brief:
   assert tip.len == 12, "item 1's code tip"
   let dr = decide(Solo, spath, 1, did, "Escape both?", "yes", code = tip).get(Draft())
   let before = readText(spath)
-  writeText(spath, before & user("now the quote escaping", "2026-11-09T10:40:00Z") & "\n")
+  writeText(spath, before & user("now the quoteJson escaping", "2026-11-09T10:40:00Z") & "\n")
   discard fake([("Quotes are escaped", @["C*", "T*", "A*"])], answer)
   discard runBrief(Solo, force = true)
   assert stateOf(Solo, spath, dr.id).stale.len == 0, "same code, same evidence: the decision holds"
