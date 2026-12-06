@@ -100,9 +100,12 @@ proc askNow(s: Server; prompt: string; timeout: int): Result[(string, seq[string
   ## what was refused during it.
   var resume = @["--resume", s.fork]
   if s.fork.len == 0:
-    let id = try: newCompanionId() except: ""
-    if id.len == 0:
-      return err[(string, seq[string]), string]("cannot record the companion's session id")
+    var id = ""
+    try:
+      id = newCompanionId()
+    except ErrorCode as e:
+      return err[(string, seq[string]), string]("cannot record the companion's session id (" &
+                                                $e & ")")
     resume = @["--resume", s.sid, "--fork-session", "--session-id", id]
   var cmd = @["claude", "-p"]
   for a in resume: cmd.add a
@@ -114,11 +117,7 @@ proc askNow(s: Server; prompt: string; timeout: int): Result[(string, seq[string
   let res = run(cmd, timeout, input = prompt, cwd = s.cwd)
   if res.isErr: return err[(string, seq[string]), string](res.error(""))
   let ran = res.get(Completed())
-  if ran.code != 0:
-    let why = unicode.strip(ran.errors)
-    let n = runeLen(why)
-    return err[(string, seq[string]), string](
-      if n > 0: runeSubStr(why, max(n - 400, 0)) else: "claude exited " & $ran.code)
+  if ran.code != 0: return err[(string, seq[string]), string](claudeError(ran))
   # GAP: why the output is not JSON is said in std/json's words, because
   # that is the only message std/json gives (README, Limitations).
   var answer = parseJson(ran.output)

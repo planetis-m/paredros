@@ -381,7 +381,7 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
     nums.add r.n
     titles[r.n] = r.title
   nums.sort()
-  var doing = "make " & dest   # what is being done, for the error
+  var doing = "make the pages directory"   # what is being done, for the error
   try:
     createDir(path(dest))
     # GAP: a page number is ASCII digits only, not other Unicode digits,
@@ -394,24 +394,24 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
           allCharsInSet(stem.substr(1), Digits) and parseInt(stem.substr(1)) notin titles:
         gone.add $f
     for f in gone:
-      doing = "delete " & f
+      doing = "delete an old page"
       removeFile(path(f))
     for r in d.items:
       let i = nums.find(r.n)
       let prev = if i > 0: some(nums[i - 1]) else: none[int]()
       let next = if i + 1 < nums.len: some(nums[i + 1]) else: none[int]()
       let p = &(dest, "/i", r.n, ".html")
-      doing = "write " & p
+      doing = "write page " & $r.n
       writeAtomic(p, $itemPage(r, d, prev, next, titles))
     # the pages' CSS and JS, beside them so file mode works too
     for (name, text) in pageAssets:
-      doing = "write " & dest & "/" & name
+      doing = "write " & name
       writeAtomic(dest & "/" & name, text)
     var tips = initOrderedTable[string, string]()
     for r in d.items: tips[$r.n] = r.code.tip
-    doing = "write " & dest & "/tips.json"
+    doing = "write tips.json"
     writeAtomic(dest & "/tips.json", quoteJson(tips))
-    doing = "write " & dest & "/index.html"
+    doing = "write index.html"
     writeAtomic(dest & "/index.html", $indexPage(d))
   except ErrorCode as e:
     return err[string, string]("cannot " & doing & " (" & $e & ")")

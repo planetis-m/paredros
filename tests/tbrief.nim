@@ -3,7 +3,7 @@
 
 import std/[strutils, assertions, json, opt, result, tables]
 import fixtures
-import ../paredros/[config, brief]
+import ../paredros/[config, session, brief]
 
 setUp()
 
@@ -16,7 +16,8 @@ block an_unreadable_ledger_stops_brief_and_is_kept:
   for text in ["""{"items": [{"id": 1""", "[]", """{"items": {}}"""]:
     writeText(p, text)
     let led = loadLedger(sid)
-    assert led.isErr and p in led.error("") and "left as it is" in led.error(""), "refused: " & text
+    assert led.isErr and led.error("").startsWith("cannot read the work items (") and
+      "left as it is" in led.error(""), "refused: " & text
     assert readText(p) == text, "left as it is"
 
 block model_runs_have_only_the_read_tools_and_answer_in_the_schema:
@@ -35,6 +36,20 @@ block model_runs_have_only_the_read_tools_and_answer_in_the_schema:
   assert readText(log & "/0/prompt") == "p", "the prompt on stdin"
   log = fake(raw = """{"result": "{\"summary\": \"s\"}"}""")   # no structured answer: refused
   assert askModel("p", tmp(), "opus", BriefSchema).error("") == "the answer is not in the schema"
+  log = fake(raw = """{"is_error": false, "subtype": "error_max_turns", "result": ""}""")
+  assert askModel("p", tmp(), "opus", BriefSchema).error("") ==
+    "the answer is not in the schema (error_max_turns)", "the subtype"
+  log = fake(raw = """{"is_error": true, "subtype": "success", "result": "Bad model."}""")
+  assert askModel("p", tmp(), "opus", BriefSchema).error("") == "Bad model.", "claude's own error"
+
+block a_failed_claude_run_says_its_exit_code_and_why:
+  let json = Completed(code: 1, output: """{"is_error": true, "subtype": "success", """ &
+                       """"result": "There's an issue with the selected model."}""",
+                       errors: "[claude-code:unrecognized_model] {}\n")
+  assert claudeError(json) == "claude exited 1: There's an issue with the selected model.",
+    claudeError(json)
+  let stderr = Completed(code: 2, output: "", errors: "  error: unknown option '--bad'\n")
+  assert claudeError(stderr) == "claude exited 2: error: unknown option '--bad'", claudeError(stderr)
 
 block the_prompt_follows_the_config:
   # the defaults and the Nimony example: the prompt

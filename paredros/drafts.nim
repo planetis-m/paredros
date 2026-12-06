@@ -116,8 +116,8 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
   let d = state("directions", sid)
   try:
     createDir(path(d))
-  except:
-    return err[Draft, string]("cannot make " & d)
+  except ErrorCode as e:
+    return err[Draft, string]("cannot make the drafts directory (" & $e & ")")
   let all = allDrafts(sid)
   if all.isErr: return err[Draft, string](all.error(""))
   var mine = ""   # the decision's last draft not yet sent: saving again rewrites it
@@ -129,8 +129,8 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
     for (kind, p) in walkDir(path(d)):
       let name = extractFilename($p)
       if '.' in name: used = max(used, number(name.changeFileExt("")))
-  except:
-    return err[Draft, string]("cannot read " & d)
+  except ErrorCode as e:
+    return err[Draft, string]("cannot list the drafts (" & $e & ")")
   let name = if mine.len > 0: mine else: "d" & $(used + 1)
   let p = d & "/" & name & ".json"
   # GAP: written on one line, not indented, because std/json has no pretty
@@ -140,8 +140,8 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
     code: code, brief: brief))
   try:
     writeAtomic(p, record)
-  except:
-    return err[Draft, string]("cannot write " & p)
+  except ErrorCode as e:
+    return err[Draft, string]("cannot write the draft (" & $e & ")")
   result = readDraft(sid, p)
 
 proc withdraw*(sid, spath, name: string): Result[bool, string] =
@@ -160,8 +160,8 @@ proc withdraw*(sid, spath, name: string): Result[bool, string] =
     try:
       moveFile(path(p & ".json"), path(p & ".withdrawn"))
       result = ok[bool, string](true)
-    except:
-      result = err[bool, string]("cannot withdraw " & name)
+    except ErrorCode as e:
+      result = err[bool, string]("cannot withdraw the draft (" & $e & ")")
 
 # ------------------------------------------------------------------- checks
 

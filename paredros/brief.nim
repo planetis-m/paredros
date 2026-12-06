@@ -262,6 +262,14 @@ const Lenient = JsonOptions(allowMissingKeys: true, allowExtraKeys: true)
   # std/json's fromJson for the model's answers and the brief cache: a key
   # left out keeps its field's default, an unknown one is passed over.
 
+proc claudeError*(ran: Completed): string =
+  ## Why a `claude -p` run that exited non-zero failed: its exit code, then
+  ## the `result` of its JSON answer when that is an error, else its stderr.
+  var answer = parseJson(ran.output)
+  let why = if not answer.hasError and answer{"is_error"}.getBool: answer{"result"}.getStr
+            else: unicode.strip(ran.errors)
+  result = "claude exited " & $ran.code & ": " & runeSubStr(why, 0, 300)
+
 proc askModel*(prompt, cwd, model, schema: string; timeout = 900): Result[JsonNode, string] =
   ## One read-only `claude -p` run; its answer, the object in the given JSON
   ## schema (structured_output). The error says why there is none.
@@ -274,15 +282,17 @@ proc askModel*(prompt, cwd, model, schema: string; timeout = 900): Result[JsonNo
   if res.isErr: return err[JsonNode, string](res.error(""))
   let ran = res.get(Completed())
   if ran.code != 0:
-    return err[JsonNode, string]("claude exited " & $ran.code & ": " &
-                                 runeSubStr(unicode.strip(ran.errors), 0, 300))
+    return err[JsonNode, string](claudeError(ran))
   # GAP: why the output is not JSON is said in std/json's words, because
   # that is the only message std/json gives (README, Limitations).
   var answer = parseJson(ran.output)
   if answer.hasError: return err[JsonNode, string](answer.errorMsg)
   let got = answer{"structured_output"}
-  result = if got.kind == JObject: ok[JsonNode, string](got)
-           else: err[JsonNode, string]("the answer is not in the schema")
+  if got.kind == JObject: return ok[JsonNode, string](got)
+  if answer{"is_error"}.getBool: return err[JsonNode, string](answer{"result"}.getStr)
+  let subtype = answer{"subtype"}.getStr
+  result = err[JsonNode, string]("the answer is not in the schema" &
+    (if subtype.len > 0 and subtype != "success": " (" & subtype & ")" else: ""))
 
 proc short*(text: string; n = 90): string =
   ## The text on one line, its white space collapsed, cut to n characters
@@ -335,7 +345,7 @@ proc loadLedger*(sid: string): Result[Ledger, string] =
     except:
       discard   # tree.errorMsg says why
   if tree.hasError:
-    return err[Ledger, string]("cannot read the work items in " & p & " (" & tree.errorMsg &
+    return err[Ledger, string]("cannot read the work items (" & tree.errorMsg &
                                "); it is left as it is")
   result = ok[Ledger, string](led)
 
@@ -467,8 +477,7 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     # (README, Limitations).
     writeJson(ledgerPath(sid), quoteJson(led))
   except ErrorCode as e:
-    return err[Ledger, string]("cannot write the work items to " & ledgerPath(sid) &
-                               " (" & $e & ")")
+    return err[Ledger, string]("cannot write the work items (" & $e & ")")
   result = ok[Ledger, string](led)
 
 # -------------------------------------------------------------------- briefs
@@ -607,8 +616,7 @@ proc generate(r: WorkItem; d: Work; model = "opus";
   try:
     writeJson(cachePath(d.session, r.n), cachedJson(brief))
   except ErrorCode as e:
-    return err[(Cached, bool), string]("cannot write " & cachePath(d.session, r.n) &
-                                       " (" & $e & ")")
+    return err[(Cached, bool), string]("cannot write the brief (" & $e & ")")
   result = ok[(Cached, bool), string]((brief, true))
 
 proc generateOne(r: WorkItem; d: Work; model: string; force: bool): (int, string) =

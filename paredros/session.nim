@@ -267,8 +267,8 @@ proc run*(cmd: openArray[string]; timeout: int; input = ""; cwd = ""): Result[Co
     if timedOut:
       try: p.kill() except: discard   # already gone: nothing to kill
     p.close()
-  except:
-    return err[Completed, string]("cannot run " & cmd[0])
+  except ErrorCode as e:
+    return err[Completed, string]("cannot run " & cmd[0] & " (" & $e & ")")
   if timedOut:
     result = err[Completed, string](cmd[0] & " timed out after " & $timeout & " s")
   else:

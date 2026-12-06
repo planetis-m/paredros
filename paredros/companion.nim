@@ -45,8 +45,9 @@ proc setup*(sid, spath: string;
   try:
     createDir(path(briefs))
     createDir(path(scratch))
-  except:
-    return err[(string, seq[string]), string]("cannot make " & briefs & " and " & scratch)
+  except ErrorCode as e:
+    return err[(string, seq[string]), string]("cannot make the companion's directories (" & $e &
+                                              ")")
   var allow: seq[string] = @[]   # the compare action's commands
   var compare = ""
   if c.compare.isSome:
@@ -80,8 +81,9 @@ proc setup*(sid, spath: string;
   let sfile = briefs & "/companion-settings.json"   # one per session: two servers never share it
   try:
     writeFile(sfile, settings)
-  except:
-    return err[(string, seq[string]), string]("cannot write " & sfile)
+  except ErrorCode as e:
+    return err[(string, seq[string]), string]("cannot write the companion's settings (" & $e &
+                                              ")")
   var dirs = @[parentDir(spath), briefs, scratch]
   for line in git(cwd, ["worktree", "list", "--porcelain"]).get("").splitLines:
     let wt = line.substr(len("worktree "))
