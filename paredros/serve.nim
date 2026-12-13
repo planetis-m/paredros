@@ -4,9 +4,10 @@
 ## 127.0.0.1 or localhost and its port, and requires a per-run token on every
 ## POST, so another web page can neither read the pages nor act on your
 ## behalf. It listens on every interface, though (see the GAP in `run`): a
-## client on the network can read the token from /config.js. The first question forks the session (`claude -p --resume <id>
-## --fork-session`); later questions continue that fork, so the companion
-## keeps the conversation. The session itself is never touched.
+## client on the network can read the token from /config.js. The first
+## question forks the session (`claude -p --resume <id> --fork-session`); later
+## questions continue that fork, so the companion keeps the conversation. The
+## session itself is never touched.
 
 import std/[syncio, strutils, os, envvars, osproc, json, locks, monotimes, times, unicode,
             base64, opt, result, httpserver, ioring, threadpool]
@@ -59,22 +60,22 @@ proc refused*(denials: JsonNode): seq[string] =
   ## What the permission profile refused during one answer (the run's
   ## permission_denials), one line each, for the chat.
   result = @[]
-  if denials.kind != JArray: return
-  for d in items(denials):
-    var tool = "?"
-    var command, file, to = ""
-    for k, v in pairs(d):
-      if k == "tool_name": tool = v.getStr
-      elif k == "tool_input":
-        for f, x in pairs(v):
-          case f
-          of "command": command = x.getStr
-          of "file_path": file = x.getStr
-          of "to": to = x.getStr
-          else: discard
-    let what = if command.len > 0: command elif file.len > 0: file else: to
-    let line = runeSubStr(strutils.strip(tool & ": " & what, chars = {':', ' '}), 0, 300)
-    if line notin result: result.add line
+  if denials.kind == JArray:
+    for d in items(denials):
+      var tool = "?"
+      var command, file, to = ""
+      for k, v in pairs(d):
+        if k == "tool_name": tool = v.getStr
+        elif k == "tool_input":
+          for f, x in pairs(v):
+            case f
+            of "command": command = x.getStr
+            of "file_path": file = x.getStr
+            of "to": to = x.getStr
+            else: discard
+      let what = if command.len > 0: command elif file.len > 0: file else: to
+      let line = runeSubStr(strutils.strip(tool & ": " & what, chars = {':', ' '}), 0, 300)
+      if line notin result: result.add line
 
 # ----------------------------------------------------------------- companion
 
@@ -99,33 +100,40 @@ proc askNow(s: Server; prompt: string; timeout: int): Result[(string, seq[string
   ## One question to the companion while s.asking is held: its answer and
   ## what was refused during it.
   var resume = @["--resume", s.fork]
+  var failure = ""
   if s.fork.len == 0:
-    var id = ""
     try:
-      id = newCompanionId()
+      resume = @["--resume", s.sid, "--fork-session", "--session-id", newCompanionId()]
     except ErrorCode as e:
-      return err[(string, seq[string]), string]("cannot record the companion's session id (" &
-                                                $e & ")")
-    resume = @["--resume", s.sid, "--fork-session", "--session-id", id]
-  var cmd = @["claude", "-p"]
-  for a in resume: cmd.add a
-  let extra = s.extra   # a copy: a location reached through a ref cannot be iterated
-  for a in extra: cmd.add a
-  for a in ["--output-format", "json"]: cmd.add a
-  if s.model.len > 0:
-    for a in ["--model", s.model]: cmd.add a
-  let res = run(cmd, timeout, input = prompt, cwd = s.cwd)
-  if res.isErr: return err[(string, seq[string]), string](res.error(""))
-  let ran = res.get(Completed())
-  if ran.code != 0: return err[(string, seq[string]), string](claudeError(ran))
-  # GAP: why the output is not JSON is said in std/json's words, because
-  # that is the only message std/json gives (README, Limitations).
-  var answer = parseJson(ran.output)
-  if answer.hasError: return err[(string, seq[string]), string](answer.errorMsg)
-  let forked = answer{"session_id"}.getStr
-  if forked.len > 0: s.fork = forked
-  result = ok[(string, seq[string]), string]((answer{"result"}.getStr,
-                                              refused(answer{"permission_denials"})))
+      failure = "cannot record the companion's session id (" & $e & ")"
+  if failure.len > 0:
+    result = err[(string, seq[string]), string](failure)
+  else:
+    var cmd = @["claude", "-p"]
+    for a in resume: cmd.add a
+    let extra = s.extra   # a copy: a location reached through a ref cannot be iterated
+    for a in extra: cmd.add a
+    for a in ["--output-format", "json"]: cmd.add a
+    if s.model.len > 0:
+      for a in ["--model", s.model]: cmd.add a
+    let res = run(cmd, timeout, input = prompt, cwd = s.cwd)
+    if res.isErr:
+      result = err[(string, seq[string]), string](res.error(""))
+    else:
+      let ran = res.get(Completed())
+      if ran.code != 0:
+        result = err[(string, seq[string]), string](claudeError(ran))
+      else:
+        # GAP: why the output is not JSON is said in std/json's words, because
+        # that is the only message std/json gives (README, Limitations).
+        var answer = parseJson(ran.output)
+        if answer.hasError:
+          result = err[(string, seq[string]), string](answer.errorMsg)
+        else:
+          let forked = answer{"session_id"}.getStr
+          if forked.len > 0: s.fork = forked
+          result = ok[(string, seq[string]), string]((answer{"result"}.getStr,
+                                                      refused(answer{"permission_denials"})))
 
 proc ask(s: Server; prompt: string; timeout = 900): Result[(string, seq[string]), string] =
   ## The companion's answer to one question, and what the permission profile
@@ -167,20 +175,24 @@ proc server*(sid, spath, dest: string; port = 8765; model = "";
   ## none: the config in the session's working directory. The error says why
   ## the companion cannot be set up or the pages cannot be built.
   let token = newToken()
-  if token.isNone: return err[Server, string]("cannot make a token")
-  # the companion is set up here, so a session without a working directory
-  # stops the server now, not a question later
-  let setup = companion.setup(sid, spath, cfg)
-  if setup.isErr: return err[Server, string](setup.error(""))
-  let (cwd, extra) = setup.get(("", newSeq[string]()))
-  let s = Server(sid: sid, spath: spath, dest: dest, cfg: cfg, model: model,
-                 token: token.get(""), port: port, tags: newHttpTags(), cwd: cwd, extra: extra,
-                 fork: "", builtAt: getMonoTime())
-  initLock(s.asking)
-  initLock(s.building)
-  let built = rebuild(s, force = true)
-  if built.isErr: return err[Server, string](built.error(""))
-  result = ok[Server, string](s)
+  if token.isNone:
+    result = err[Server, string]("cannot make a token")
+  else:
+    # the companion is set up here, so a session without a working directory
+    # stops the server now, not a question later
+    let setup = companion.setup(sid, spath, cfg)
+    if setup.isErr:
+      result = err[Server, string](setup.error(""))
+    else:
+      let (cwd, extra) = setup.get(("", newSeq[string]()))
+      let s = Server(sid: sid, spath: spath, dest: dest, cfg: cfg, model: model,
+                     token: token.get(""), port: port, tags: newHttpTags(), cwd: cwd,
+                     extra: extra, builtAt: getMonoTime())
+      initLock(s.asking)
+      initLock(s.building)
+      let built = rebuild(s, force = true)
+      if built.isErr: result = err[Server, string](built.error(""))
+      else: result = ok[Server, string](s)
 
 # ------------------------------------------------------------------ requests
 
@@ -196,7 +208,7 @@ proc bare(status: int): Reply =
   # GAP: a refusal or a missing file (421, 403, 404, 501) has no body, not an
   # HTML error page, because std/httpserver has no error pages (README,
   # Limitations).
-  Reply(status: status, body: "", kind: "", noStore: false)
+  Reply(status: status)
 
 type
   ErrorRes = object
@@ -254,7 +266,7 @@ proc file(s: Server; path: string): Reply =
     for (ext, k) in ContentTypes:
       if name.endsWith(ext): kind = k
     try:
-      result = Reply(status: 200, body: readFile(s.dest & name), kind: kind, noStore: false)
+      result = Reply(status: 200, body: readFile(s.dest & name), kind: kind)
     except:
       discard   # gone since: not found
 
@@ -263,10 +275,11 @@ proc page(s: Server; c: HttpConnection): Result[Reply, string] =
   ## is rebuilt first when it is older than RebuildAfter seconds. The error
   ## says why it cannot be rebuilt.
   let isGet = c.meth == tag(mGet)
-  if isGet and c.path in ["/", "/index.html"]:
-    let built = rebuild(s)
-    if built.isErr: return err[Reply, string](built.error(""))
-  if isGet and c.target == "/config.js":
+  let built = if isGet and c.path in ["/", "/index.html"]: rebuild(s)
+              else: ok[bool, string](false)
+  if built.isErr:
+    result = err[Reply, string](built.error(""))
+  elif isGet and c.target == "/config.js":
     # only the pages' own <script> may read the token; another site's
     # <script src> passes the Host check, but its browser says cross-site
     # (no header at all: an old browser, or curl)
@@ -295,62 +308,78 @@ proc act(s: Server; path, body: string): Reply =
   # because std/json has no ASCII mode (README, Limitations).
   # GAP: why a body is not JSON is said in std/json's words, its only message.
   var q = parseJson(if body.len > 0: body else: "{}")
-  if q.hasError: return failed(q.errorMsg)
-  case path
-  of "/drafts":
-    # code tips as the last build found them; /send checks live
-    let all = draftsState(s.sid, s.spath, builtTips(s.dest))
-    if all.isErr: return failed(all.error(""))
-    result = json(200, DraftsRes(drafts: all.get(@[])))
-  of "/decide":
-    let item = number(q{"item"})
-    if item.isNone: return failed("the item is not a number")
-    for k in ["did", "question", "option"]:
-      if q{k}.kind != JString: return failed("no " & k)
-    let dr = decide(s.sid, s.spath, item.get(0), q{"did"}.getStr, q{"question"}.getStr,
-                    q{"option"}.getStr, code = q{"ref"}.getStr, brief = q{"brief"}.getStr)
-    if dr.isErr: return failed(dr.error(""))
-    result = json(200, DecideRes(id: dr.get(Draft()).id, text: dr.get(Draft()).text))
-  of "/withdraw":
-    let w = withdraw(s.sid, s.spath, q{"id"}.getStr)
-    if w.isErr:
-      # refused because it reached the session: the page repaints it as sent
-      let c = check(s.sid, s.spath, q{"id"}.getStr)
-      if c.isOk and c.get(Verdict()).draft.isSome and
-          c.get(Verdict()).draft.get(DraftState()).delivered.isSome:
-        return json(409, DraftErrorRes(draft: c.get(Verdict()).draft, error: w.error("")))
-      return failed(w.error(""))
-    result = json(200, OkRes(ok: true))
-  of "/send":
-    # the one re-check; every answer carries the draft's state
-    let checked = check(s.sid, s.spath, q{"id"}.getStr)
-    if checked.isErr: return failed(checked.error(""))
-    let v = checked.get(Verdict())
-    result = if v.why.isNone:
-               json(200, SendRes(draft: v.draft, text: v.draft.get(DraftState()).text))
-             else:
-               json(if v.draft.isSome: 409 else: 404,
-                    DraftErrorRes(draft: v.draft, error: v.why.get("")))
+  if q.hasError:
+    result = failed(q.errorMsg)
   else:
-    # /ask; no item (the index page) is 0
-    let it = q{"item"}
-    let n = if it.kind == JNull or (it.kind == JString and it.getStr == ""): some(0)
-            else: number(it)
-    if n.isNone: return failed("the item is not a number")
-    let selected = unicode.strip(q{"quote"}.getStr)
-    let question = q{"question"}.getStr
-    let quoteLine = if selected.len > 0: &("They selected this text on the page:\n> ", selected, "\n")
-                    else: ""
-    let prompt = Ask.multiReplace({
-      "{n}": if n.get(0) != 0: $n.get(0) else: "?",
-      "{title}": q{"title"}.getStr,
-      "{brief}": briefText(s.sid, n.get(0)),
-      "{quote}": quoteLine,
-      "{question}": unicode.strip(if question.len > 0: question else: "What does this mean?")})
-    let answer = ask(s, prompt)
-    if answer.isErr: return failed(answer.error(""))
-    let (text, denied) = answer.get(("", newSeq[string]()))
-    result = json(200, AskRes(html: $markdown(text), refused: denied))
+    case path
+    of "/drafts":
+      # code tips as the last build found them; /send checks live
+      let all = draftsState(s.sid, s.spath, builtTips(s.dest))
+      if all.isErr: result = failed(all.error(""))
+      else: result = json(200, DraftsRes(drafts: all.get(@[])))
+    of "/decide":
+      let item = number(q{"item"})
+      result = failed("the item is not a number")
+      if item.isSome:
+        var missing = ""
+        for k in ["did", "question", "option"]:
+          if q{k}.kind != JString and missing.len == 0: missing = k
+        if missing.len > 0:
+          result = failed("no " & missing)
+        else:
+          let dr = decide(s.sid, s.spath, item.get(0), q{"did"}.getStr, q{"question"}.getStr,
+                          q{"option"}.getStr, code = q{"ref"}.getStr, brief = q{"brief"}.getStr)
+          if dr.isErr: result = failed(dr.error(""))
+          else: result = json(200, DecideRes(id: dr.get(Draft()).id, text: dr.get(Draft()).text))
+    of "/withdraw":
+      let w = withdraw(s.sid, s.spath, q{"id"}.getStr)
+      if w.isErr:
+        # refused because it reached the session: the page repaints it as sent
+        let c = check(s.sid, s.spath, q{"id"}.getStr)
+        if c.isOk and c.get(Verdict()).draft.isSome and
+            c.get(Verdict()).draft.get(DraftState()).delivered.isSome:
+          result = json(409, DraftErrorRes(draft: c.get(Verdict()).draft, error: w.error("")))
+        else:
+          result = failed(w.error(""))
+      else:
+        result = json(200, OkRes(ok: true))
+    of "/send":
+      # the one re-check; every answer carries the draft's state
+      let checked = check(s.sid, s.spath, q{"id"}.getStr)
+      if checked.isErr:
+        result = failed(checked.error(""))
+      else:
+        let v = checked.get(Verdict())
+        result = if v.why.isNone:
+                   json(200, SendRes(draft: v.draft, text: v.draft.get(DraftState()).text))
+                 else:
+                   json(if v.draft.isSome: 409 else: 404,
+                        DraftErrorRes(draft: v.draft, error: v.why.get("")))
+    else:
+      # /ask; no item (the index page) is 0
+      let it = q{"item"}
+      let n = if it.kind == JNull or (it.kind == JString and it.getStr == ""): some(0)
+              else: number(it)
+      if n.isNone:
+        result = failed("the item is not a number")
+      else:
+        let selected = unicode.strip(q{"quote"}.getStr)
+        let question = q{"question"}.getStr
+        let quoteLine = if selected.len > 0:
+                          &("They selected this text on the page:\n> ", selected, "\n")
+                        else: ""
+        let prompt = Ask.multiReplace({
+          "{n}": if n.get(0) != 0: $n.get(0) else: "?",
+          "{title}": q{"title"}.getStr,
+          "{brief}": briefText(s.sid, n.get(0)),
+          "{quote}": quoteLine,
+          "{question}": unicode.strip(if question.len > 0: question else: "What does this mean?")})
+        let answer = ask(s, prompt)
+        if answer.isErr:
+          result = failed(answer.error(""))
+        else:
+          let (text, denied) = answer.get(("", newSeq[string]()))
+          result = json(200, AskRes(html: $markdown(text), refused: denied))
 
 # ------------------------------------------------------------------- serving
 

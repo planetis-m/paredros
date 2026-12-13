@@ -48,7 +48,8 @@ block errors_end_paredros_with_their_message:
   var r = paredros(["--session=nomatch", "brief"])
   assert r.code == 1 and r.errors == "paredros: no session matches 'nomatch'\n", r.errors
   r = paredros(["--session=" & Sid.substr(0, 7), "--config=" & tmp() & "/missing.json", "serve"])
-  assert r.code == 1 and r.errors == "paredros: no config file " & tmp() & "/missing.json\n", r.errors
+  assert r.code == 1 and r.errors == "paredros: no config file " & tmp() & "/missing.json\n",
+    r.errors
   writeText(tmp() & "/bad.json", "{\"spek\": \"x\"}")
   r = paredros(["--session=" & Sid.substr(0, 7), "--config=" & tmp() & "/bad.json", "brief"])
   assert r.code == 1 and r.errors.startsWith("paredros: unknown key 'spek'"), r.errors

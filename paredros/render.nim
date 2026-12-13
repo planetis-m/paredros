@@ -38,27 +38,28 @@ type
     kind: AttrKind
     value: string        # read only when kind is akValued
 
-proc `$`*(h: Html): string =
+proc `$`*(h: Html): string {.inline.} =
   ## The markup as a string.
   string(h)
 
-proc raw*(markup: string): Html =
+proc raw*(markup: string): Html {.inline.} =
   ## A constant piece of markup written in the code (an icon), trusted as is.
   Html(markup)
 
 func esc(s: string): string {.inline.} =
-  ## Text for HTML content or an attribute value: <, >, & and quotes escaped (std/xmltree's `escape`).
+  ## Text for HTML content or an attribute value: <, >, & and quotes escaped
+  ## (std/xmltree's `escape`).
   xmltree.escape(s)
 
-proc toHtml*(s: string): Html =
+proc toHtml*(s: string): Html {.inline.} =
   ## Text as HTML: escaped.
   Html(esc(s))
 
-proc toHtml*(h: Html): Html =
+proc toHtml*(h: Html): Html {.inline.} =
   ## Markup stays as it is.
   h
 
-proc toHtml*(n: int): Html =
+proc toHtml*(n: int): Html {.inline.} =
   ## A number as HTML.
   Html($n)
 
@@ -111,13 +112,13 @@ proc join*(parts: openArray[Html]; sep = ""): Html =
 
 # ------------------------------------------------------------------- helpers
 
-proc pyStrip(s: string; leading = true; trailing = true): string =
+proc pyStrip(s: string; leading = true; trailing = true): string {.inline.} =
   ## s without Unicode white space, not only ASCII, at either end.
   # GAP: \x1c..\x1f are not stripped, because std/unicode's white space list
   # leaves out these separators (README, Limitations).
   unicode.strip(s, leading, trailing)
 
-proc blank(s: string): bool =
+proc blank(s: string): bool {.inline.} =
   ## Is s empty or only white space?
   pyStrip(s).len == 0
 
@@ -508,11 +509,12 @@ proc headerPath(rest: string): string =
   if rest.startsWith("\""):
     # an unclosed quote, which git does not write, is taken whole
     let n = matchLen(rest, quotedPath)
-    return gitPath(if n >= 0: rest.substr(0, n - 1) else: rest)
-  let half = (rest.len - 1) div 2
-  result = if rest.substr(0, half - 1) == "a/" & rest.substr(half + 3) and
-              rest.substr(half, half + 2) == " b/": rest.substr(2, half - 1)
-           else: rest
+    result = gitPath(if n >= 0: rest.substr(0, n - 1) else: rest)
+  else:
+    let half = (rest.len - 1) div 2
+    result = if rest.substr(0, half - 1) == "a/" & rest.substr(half + 3) and
+                rest.substr(half, half + 2) == " b/": rest.substr(2, half - 1)
+             else: rest
 
 proc modeNote(old, new: string): string =
   ## What a mode change means: executable or not, else both modes.
@@ -543,8 +545,8 @@ proc readDiff(text: string; limit: int): seq[DiffFile] =
   ## line is taken for a header. Every file's lines are counted; rows are
   ## built only for the files that start within `limit` characters.
   var files: seq[DiffFile] = @[]
-  var f = DiffFile(rows: @[], notes: @[])   # the file being read; in files once the next starts
-  var started = false                       # has a file started?
+  var f = DiffFile()   # the file being read; in files once the next starts
+  var started = false          # has a file started?
   var caps: seq[Capture] = @[]
   var leftOld, leftNew, used = 0
   for whole in text.split('\n'):
@@ -580,7 +582,7 @@ proc readDiff(text: string; limit: int): seq[DiffFile] =
         dec leftNew
     elif line.startsWith("diff --git "):
       if started: files.add f
-      f = DiffFile(path: headerPath(line.substr(11)), rows: @[], notes: @[], shown: used <= limit)
+      f = DiffFile(path: headerPath(line.substr(11)), shown: used <= limit)
       started = true
     elif not started:
       discard   # before the first file

@@ -49,7 +49,8 @@ block a_failed_claude_run_says_its_exit_code_and_why:
   assert claudeError(json) == "claude exited 1: There's an issue with the selected model.",
     claudeError(json)
   let stderr = Completed(code: 2, output: "", errors: "  error: unknown option '--bad'\n")
-  assert claudeError(stderr) == "claude exited 2: error: unknown option '--bad'", claudeError(stderr)
+  assert claudeError(stderr) == "claude exited 2: error: unknown option '--bad'",
+    claudeError(stderr)
 
 block the_prompt_follows_the_config:
   # the defaults and the Nimony example: the prompt

@@ -37,7 +37,8 @@ let chatHtml = join([
                          attr("aria-label", "Close chat")], svg(Cross, 18))),
       tag("div", [attr("id", "paredros-log"), attr("role", "log"), attr("aria-live", "polite")]),
       tag("div", [attr("id", "paredros-form")],
-          tag("div", [attr("id", "paredros-qbox")], tag("blockquote", [attr("id", "paredros-quote")]),
+          tag("div", [attr("id", "paredros-qbox")],
+              tag("blockquote", [attr("id", "paredros-quote")]),
               tag("button", [attr("id", "paredros-unquote"), attr("type", "button"),
                              attr("aria-label", "Remove quote")], svg(Cross, 16))),
           tag("label", [attr("class", "sr"), attr("for", "paredros-q")], "Your question"),
@@ -220,7 +221,7 @@ proc itemPage(r: WorkItem; d: Work; prev, next: Opt[int];
     for s in Section:
       let (key, heading) = Sections[s]
       sections.add sectionHtml(key, heading, c.brief.lists[s].len,
-                               itemsHtml(key, c.brief.lists[s], cfg, some(r.n), r.code.tip, c.inputs))
+          itemsHtml(key, c.brief.lists[s], cfg, some(r.n), r.code.tip, c.inputs))
   let (diff, files) = render.diff(r.code.diff)
   let sz = size(r.code.diff)
   let code = if files > 0: sectionHtml("code", "The code", files, diff, plural(files, "file"))
@@ -349,18 +350,19 @@ proc builtTips*(dest: string): Opt[Table[int, string]] =
   ## {item: code tip} as the last build into dest found them, for the page's
   ## stale marks; none when there is no build or its tips.json cannot be read.
   let p = dest & "/tips.json"
-  if not fileExists(p): return none[Table[int, string]]()
-  var tree = parseFile(p)
-  if tree.hasError: return none[Table[int, string]]()
-  var tips = initTable[int, string]()
-  try:
-    for k, v in pairs(fromJson(tree, Table[string, string])):
-      # GAP: a key is a number in ASCII digits only, not other Unicode digits,
-      # because std/unicode has no digit test (README, Limitations).
-      tips[parseInt(k)] = v
-    result = some(tips)
-  except:
-    result = none[Table[int, string]]()
+  result = none[Table[int, string]]()
+  if fileExists(p):
+    var tree = parseFile(p)
+    if not tree.hasError:
+      var tips = initTable[int, string]()
+      try:
+        for k, v in pairs(fromJson(tree, Table[string, string])):
+          # GAP: a key is a number in ASCII digits only, not other Unicode digits,
+          # because std/unicode has no digit test (README, Limitations).
+          tips[parseInt(k)] = v
+        result = some(tips)
+      except:
+        result = none[Table[int, string]]()
 
 proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
   ## Writes the session's pages into dest: one per item and the index, the
@@ -371,48 +373,51 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
   ## or a file cannot be written.
   let src = sources(spath)
   let loaded = if cfg.isSome: ok[Config, string](cfg.get(defaults())) else: config.load(src.cwd)
-  if loaded.isErr: return err[string, string](loaded.error(""))
-  let got = collect(spath, loaded.get(defaults()), src)
-  if got.isErr: return err[string, string](got.error(""))
-  let d = got.get(Work())
-  var nums: seq[int] = @[]
-  var titles = initTable[int, string]()
-  for r in d.items:
-    nums.add r.n
-    titles[r.n] = r.title
-  nums.sort()
-  var doing = "make the pages directory"   # what is being done, for the error
-  try:
-    createDir(path(dest))
-    # GAP: a page number is ASCII digits only, not other Unicode digits,
-    # because std/unicode has no digit test (README, Limitations).
-    var gone: seq[string] = @[]
-    for (kind, f) in walkDir(path(dest)):
-      let name = extractFilename($f)
-      let stem = name.changeFileExt("")
-      if name.endsWith(".html") and stem.len > 1 and stem[0] == 'i' and
-          allCharsInSet(stem.substr(1), Digits) and parseInt(stem.substr(1)) notin titles:
-        gone.add $f
-    for f in gone:
-      doing = "delete an old page"
-      removeFile(path(f))
-    for r in d.items:
-      let i = nums.find(r.n)
-      let prev = if i > 0: some(nums[i - 1]) else: none[int]()
-      let next = if i + 1 < nums.len: some(nums[i + 1]) else: none[int]()
-      let p = &(dest, "/i", r.n, ".html")
-      doing = "write page " & $r.n
-      writeAtomic(p, $itemPage(r, d, prev, next, titles))
-    # the pages' CSS and JS, beside them so file mode works too
-    for (name, text) in pageAssets:
-      doing = "write " & name
-      writeAtomic(dest & "/" & name, text)
-    var tips = initOrderedTable[string, string]()
-    for r in d.items: tips[$r.n] = r.code.tip
-    doing = "write tips.json"
-    writeAtomic(dest & "/tips.json", quoteJson(tips))
-    doing = "write index.html"
-    writeAtomic(dest & "/index.html", $indexPage(d))
-  except ErrorCode as e:
-    return err[string, string]("cannot " & doing & " (" & $e & ")")
-  result = ok[string, string](dest & "/index.html")
+  if loaded.isErr:
+    result = err[string, string](loaded.error(""))
+  else:
+    let got = collect(spath, loaded.get(defaults()), src)
+    if got.isErr: result = err[string, string](got.error(""))
+    else:
+      let d = got.get(Work())
+      var nums: seq[int] = @[]
+      var titles = initTable[int, string]()
+      for r in d.items:
+        nums.add r.n
+        titles[r.n] = r.title
+      nums.sort()
+      var doing = "make the pages directory"   # what is being done, for the error
+      try:
+        createDir(path(dest))
+        # GAP: a page number is ASCII digits only, not other Unicode digits,
+        # because std/unicode has no digit test (README, Limitations).
+        var gone: seq[string] = @[]
+        for (kind, f) in walkDir(path(dest)):
+          let name = extractFilename($f)
+          let stem = name.changeFileExt("")
+          if name.endsWith(".html") and stem.len > 1 and stem[0] == 'i' and
+              allCharsInSet(stem.substr(1), Digits) and parseInt(stem.substr(1)) notin titles:
+            gone.add $f
+        for f in gone:
+          doing = "delete an old page"
+          removeFile(path(f))
+        for r in d.items:
+          let i = nums.find(r.n)
+          let prev = if i > 0: some(nums[i - 1]) else: none[int]()
+          let next = if i + 1 < nums.len: some(nums[i + 1]) else: none[int]()
+          let p = &(dest, "/i", r.n, ".html")
+          doing = "write page " & $r.n
+          writeAtomic(p, $itemPage(r, d, prev, next, titles))
+        # the pages' CSS and JS, beside them so file mode works too
+        for (name, text) in pageAssets:
+          doing = "write " & name
+          writeAtomic(dest & "/" & name, text)
+        var tips = initOrderedTable[string, string]()
+        for r in d.items: tips[$r.n] = r.code.tip
+        doing = "write tips.json"
+        writeAtomic(dest & "/tips.json", quoteJson(tips))
+        doing = "write index.html"
+        writeAtomic(dest & "/index.html", $indexPage(d))
+      except ErrorCode as e:
+        return err[string, string]("cannot " & doing & " (" & $e & ")")
+      result = ok[string, string](dest & "/index.html")

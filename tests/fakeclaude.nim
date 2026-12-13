@@ -64,7 +64,7 @@ proc main() =
       of "housekeeping": housekeeping = strings(v)
       of "split":
         for x in items(v):
-          var it = PlanItem(id: 0, title: "", handles: @[])
+          var it = PlanItem()
           for f, y in pairs(x):
             if f == "id": it.id = int(y.getInt)
             elif f == "title": it.title = y.getStr
@@ -73,31 +73,31 @@ proc main() =
       else: discard
   if raw.len > 0:
     stdout.write raw & "\n"
-    return
-  let at = argv.find("--json-schema")
-  let schema = if at >= 0 and at < argv.high: argv[at + 1] else: ""
-  if prompt.startsWith("You sort the material"):
-    if schema != SplitSchema: quit "fake claude: the split without its schema"
-    var handles: seq[string] = @[]
-    let material = prompt.find("Material:")
-    for line in prompt.substr(max(material, 0)).splitLines:
-      let sp = line.find(' ')
-      if sp > 1 and line[0] in {'T', 'A', 'C'} and line.substr(1, sp - 1).allCharsInSet(Digits):
-        handles.add line.substr(0, sp - 1)
-    var items, skipped: seq[string] = @[]
-    for h in handles:
-      if wanted(h, housekeeping): skipped.add h
-    for p in split:
-      var hs: seq[string] = @[]
-      for h in handles:
-        if wanted(h, p.handles): hs.add h
-      items.add "{\"id\": " & $p.id & ", \"title\": " & quoteJson(p.title) & ", \"sources\": " &
-        quoteJson(hs) & "}"
-    stdout.write "{\"result\": \"ok\", \"structured_output\": {\"items\": [" & items.join(", ") &
-      "], \"housekeeping\": " & quoteJson(skipped) & "}}\n"
   else:
-    if schema != BriefSchema: quit "fake claude: a brief without its schema"
-    stdout.write "{\"result\": \"ok\", \"structured_output\": " &
-      (if answer.len > 0: answer else: "{\"summary\": \"s\"}") & "}\n"
+    let at = argv.find("--json-schema")
+    let schema = if at >= 0 and at < argv.high: argv[at + 1] else: ""
+    if prompt.startsWith("You sort the material"):
+      if schema != SplitSchema: quit "fake claude: the split without its schema"
+      var handles: seq[string] = @[]
+      let material = prompt.find("Material:")
+      for line in prompt.substr(max(material, 0)).splitLines:
+        let sp = line.find(' ')
+        if sp > 1 and line[0] in {'T', 'A', 'C'} and line.substr(1, sp - 1).allCharsInSet(Digits):
+          handles.add line.substr(0, sp - 1)
+      var items, skipped: seq[string] = @[]
+      for h in handles:
+        if wanted(h, housekeeping): skipped.add h
+      for p in split:
+        var hs: seq[string] = @[]
+        for h in handles:
+          if wanted(h, p.handles): hs.add h
+        items.add "{\"id\": " & $p.id & ", \"title\": " & quoteJson(p.title) & ", \"sources\": " &
+          quoteJson(hs) & "}"
+      stdout.write "{\"result\": \"ok\", \"structured_output\": {\"items\": [" & items.join(", ") &
+        "], \"housekeeping\": " & quoteJson(skipped) & "}}\n"
+    else:
+      if schema != BriefSchema: quit "fake claude: a brief without its schema"
+      stdout.write "{\"result\": \"ok\", \"structured_output\": " &
+        (if answer.len > 0: answer else: "{\"summary\": \"s\"}") & "}\n"
 
 main()

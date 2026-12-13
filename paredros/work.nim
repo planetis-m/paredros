@@ -67,7 +67,7 @@ proc turns*(recs: seq[Rec]): seq[Turn] =
   for r in recs:
     if isHuman(r) and textOf(r).len > 0:
       result.add Turn(key: "turn:" & (if r.uuid.len > 0: r.uuid else: r.timestamp),
-                      time: r.timestamp, human: textOf(r), texts: @[])
+                      time: r.timestamp, human: textOf(r))
     elif r.kind == "assistant" and result.len > 0:
       for t in assistantTexts([r]): result[^1].texts.add t.text
 
@@ -151,8 +151,7 @@ proc sessionCommits*(transcripts: seq[Transcript]): seq[Commit] =
             hit = true
         if hit:
           shas.incl sha
-          found.add Commit(key: "", sha: sha, repo: top, common: common, time: time, agent: owner,
-                           subject: "", parents: @[])
+          found.add Commit(sha: sha, repo: top, common: common, time: time, agent: owner)
   for c in mitems(found):
     let line = git(c.repo, ["log", "-1", "--format=%s%x09%P", c.sha]).get("\t")
     let tab = line.rfind('\t')
@@ -165,7 +164,7 @@ proc sources*(spath: string): Sources =
   ## What a work item can be made of, each under a stable key: turns, agents,
   ## commits; and the directory the session ran in.
   let recs = readJsonl(spath)
-  var transcripts = @[Transcript(owner: none[string](), recs: recs)]
+  var transcripts = @[Transcript(recs: recs)]
   var workers: seq[Worker] = @[]
   for a in agents(spath):
     let key = "agent:" & a.id
@@ -233,39 +232,44 @@ proc collect*(spath: string; cfg: Config; src: Sources; diff = true): Result[Wor
   ## the ledger cannot be read.
   let sid = extractFilename(spath).changeFileExt("")
   let led = loadLedger(sid)
-  if led.isErr: return err[Work, string](led.error(""))
-  var byKey = initTable[string, (char, int)]()   # a source's kind and place in src
-  for i, t in src.turns: byKey[t.key] = ('t', i)
-  for i, a in src.agents: byKey[a.key] = ('a', i)
-  for i, c in src.commits: byKey[c.key] = ('c', i)
-  var items: seq[WorkItem] = @[]
-  for it in led.get(Ledger()).items:
-    var r = WorkItem(n: it.id, title: it.title, cached: none[Cached](), turns: @[],
-                     agents: @[], code: Code(commits: @[], earlier: @[], tip: "", diff: ""))
-    var cms: seq[Commit] = @[]
-    for k in it.sources:
-      if k in byKey:
-        let (kind, i) = byKey.getOrDefault(k, (' ', 0))
-        case kind
-        of 't': r.turns.add src.turns[i]
-        of 'a': r.agents.add src.agents[i]
-        else: cms.add src.commits[i]
-    r.cached = load(sid, it.id)
-    if cms.len > 0: r.code = currentCode(cms, diff)
-    items.add r
-  let top = git(src.cwd, ["rev-parse", "--show-toplevel"]).get("")
-  result = ok[Work, string](Work(session: sid, cwd: src.cwd,
-                                 repo: if top.len > 0: top else: src.cwd, config: cfg,
-                                 sources: src, items: items, generated: local(getTime())))
+  if led.isErr:
+    result = err[Work, string](led.error(""))
+  else:
+    var byKey = initTable[string, (char, int)]()   # a source's kind and place in src
+    for i, t in src.turns: byKey[t.key] = ('t', i)
+    for i, a in src.agents: byKey[a.key] = ('a', i)
+    for i, c in src.commits: byKey[c.key] = ('c', i)
+    var items: seq[WorkItem] = @[]
+    for it in led.get(Ledger()).items:
+      var r = WorkItem(n: it.id, title: it.title)
+      var cms: seq[Commit] = @[]
+      for k in it.sources:
+        if k in byKey:
+          let (kind, i) = byKey.getOrDefault(k, (' ', 0))
+          case kind
+          of 't': r.turns.add src.turns[i]
+          of 'a': r.agents.add src.agents[i]
+          else: cms.add src.commits[i]
+      r.cached = load(sid, it.id)
+      if cms.len > 0: r.code = currentCode(cms, diff)
+      items.add r
+    let top = git(src.cwd, ["rev-parse", "--show-toplevel"]).get("")
+    result = ok[Work, string](Work(session: sid, cwd: src.cwd,
+                                   repo: if top.len > 0: top else: src.cwd, config: cfg,
+                                   sources: src, items: items, generated: local(getTime())))
 
 proc codeTips*(spath: string): Result[Table[int, string], string] =
   ## {item: the tip of its current code}, for the stale check of saved
   ## decisions. The error says why the config or the ledger cannot be read.
   let src = sources(spath)
   let cfg = config.load(src.cwd)
-  if cfg.isErr: return err[Table[int, string], string](cfg.error(""))
-  let d = collect(spath, cfg.get(defaults()), src, diff = false)
-  if d.isErr: return err[Table[int, string], string](d.error(""))
-  var tips = initTable[int, string]()
-  for r in d.get(Work()).items: tips[r.n] = r.code.tip
-  result = ok[Table[int, string], string](tips)
+  if cfg.isErr:
+    result = err[Table[int, string], string](cfg.error(""))
+  else:
+    let d = collect(spath, cfg.get(defaults()), src, diff = false)
+    if d.isErr:
+      result = err[Table[int, string], string](d.error(""))
+    else:
+      var tips = initTable[int, string]()
+      for r in d.get(Work()).items: tips[r.n] = r.code.tip
+      result = ok[Table[int, string], string](tips)

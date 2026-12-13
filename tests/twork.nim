@@ -97,7 +97,8 @@ block commits_are_matched_to_the_call_that_made_them:
   try: createDir(path(rp)) except: quit "no " & rp
   discard sh(rp, ["git", "init", "-q", "-b", "main"], "2026-11-01T08:00:00Z")
   discard sh(rp, ["git", "commit", "-q", "--allow-empty", "-m", "base"], "2026-11-01T08:00:00Z")
-  for (msg, ts) in [("slow hook", "2026-11-09T12:02:30Z"), ("other session", "2026-11-09T12:05:30Z")]:
+  for (msg, ts) in [("slow hook", "2026-11-09T12:02:30Z"),
+                    ("other session", "2026-11-09T12:05:30Z")]:
     discard sh(rp, ["git", "commit", "-q", "--allow-empty", "-m", msg], ts)
   let wt = tmp() & "/calls-wt"
   discard sh(rp, ["git", "worktree", "add", "-q", "-b", "fix/a", wt], "2026-11-09T12:10:00Z")
@@ -157,7 +158,7 @@ block material_the_split_dropped_is_offered_again:
   discard runBrief(Solo)
   var log = fake([("housekeeping", @["C*"])])
   discard runBrief(Solo)
-  var calls = prompts(log)
+  let calls = prompts(log)
   assert "render: escape quotes" in calls[0], "offered again"
   assert "Leave out housekeeping" in calls[0], "a rule for the model, not a filter"
   assert "parse: accept empty input" notin calls[0], "placed: not again"

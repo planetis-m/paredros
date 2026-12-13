@@ -279,20 +279,25 @@ proc askModel*(prompt, cwd, model, schema: string; timeout = 900): Result[JsonNo
              "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--strict-mcp-config",
              "--no-session-persistence", "--json-schema", schema]
   let res = run(cmd, timeout, input = prompt, cwd = cwd)
-  if res.isErr: return err[JsonNode, string](res.error(""))
-  let ran = res.get(Completed())
-  if ran.code != 0:
-    return err[JsonNode, string](claudeError(ran))
-  # GAP: why the output is not JSON is said in std/json's words, because
-  # that is the only message std/json gives (README, Limitations).
-  var answer = parseJson(ran.output)
-  if answer.hasError: return err[JsonNode, string](answer.errorMsg)
-  let got = answer{"structured_output"}
-  if got.kind == JObject: return ok[JsonNode, string](got)
-  if answer{"is_error"}.getBool: return err[JsonNode, string](answer{"result"}.getStr)
-  let subtype = answer{"subtype"}.getStr
-  result = err[JsonNode, string]("the answer is not in the schema" &
-    (if subtype.len > 0 and subtype != "success": " (" & subtype & ")" else: ""))
+  if res.isErr: result = err[JsonNode, string](res.error(""))
+  else:
+    let ran = res.get(Completed())
+    if ran.code != 0:
+      result = err[JsonNode, string](claudeError(ran))
+    else:
+      # GAP: why the output is not JSON is said in std/json's words, because
+      # that is the only message std/json gives (README, Limitations).
+      var answer = parseJson(ran.output)
+      if answer.hasError: result = err[JsonNode, string](answer.errorMsg)
+      else:
+        let got = answer{"structured_output"}
+        if got.kind == JObject: result = ok[JsonNode, string](got)
+        elif answer{"is_error"}.getBool:
+          result = err[JsonNode, string](answer{"result"}.getStr)
+        else:
+          let subtype = answer{"subtype"}.getStr
+          result = err[JsonNode, string]("the answer is not in the schema" &
+            (if subtype.len > 0 and subtype != "success": " (" & subtype & ")" else: ""))
 
 proc short*(text: string; n = 90): string =
   ## The text on one line, its white space collapsed, cut to n characters
@@ -326,7 +331,7 @@ type
     items*: seq[LedgerItem]    ## by id
     seen*: Table[string, int]  ## every key sorted, with its fingerprint
 
-proc ledgerPath*(sid: string): string =
+proc ledgerPath*(sid: string): string {.inline.} =
   ## The ledger's file.
   state("briefs", sid) & "/items.json"
 
@@ -336,18 +341,20 @@ proc loadLedger*(sid: string): Result[Ledger, string] =
   ## page and saved decision; the file is left as it is.
   let p = ledgerPath(sid)
   if not fileExists(p):
-    return ok[Ledger, string](Ledger(items: @[], seen: initTable[string, int]()))
-  var tree = parseFile(p)
-  var led = Ledger(items: @[], seen: initTable[string, int]())
-  if not tree.hasError:
-    try:
-      led = fromJson(tree, Ledger)
-    except:
-      discard   # tree.errorMsg says why
-  if tree.hasError:
-    return err[Ledger, string]("cannot read the work items (" & tree.errorMsg &
-                               "); it is left as it is")
-  result = ok[Ledger, string](led)
+    result = ok[Ledger, string](Ledger(seen: initTable[string, int]()))
+  else:
+    var tree = parseFile(p)
+    var led = Ledger(seen: initTable[string, int]())
+    if not tree.hasError:
+      try:
+        led = fromJson(tree, Ledger)
+      except:
+        discard   # tree.errorMsg says why
+    if tree.hasError:
+      result = err[Ledger, string]("cannot read the work items (" & tree.errorMsg &
+                                   "); it is left as it is")
+    else:
+      result = ok[Ledger, string](led)
 
 proc fingerprint(key: string; texts: seq[string]): int =
   ## What makes a source worth sorting again: a turn that grew. Agents and
@@ -374,111 +381,114 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
   ## their sources; new ones get the next free numbers. The error says why the
   ## ledger cannot be read or written, or why the model gave no answer.
   let loaded = loadLedger(sid)
-  if loaded.isErr: return loaded
-  var led = loaded.get(Ledger())
-  var where = initTable[string, int]()   # a sorted source's item
-  for it in led.items:
-    for k in it.sources: where[k] = it.id
-  proc clip(t: string): string = short(t, 300)
-  # what is new, each under a handle: turns T1, T2, ..., then agents, then
-  # commits, whose line names the handle of the agent that made them
-  var new: seq[Offer] = @[]
-  var handle = initTable[string, string]()
-  for t in src.turns:
-    let fp = fingerprint(t.key, t.texts)
-    if led.seen.getOrDefault(t.key, -1) != fp:
-      handle[t.key] = "T" & $(new.len + 1)
-      let said = if t.texts.len > 0: clip(t.texts[^1]) else: "(nothing yet)"
-      new.add Offer(key: t.key, fingerprint: fp,
-                    line: &(handle.getOrDefault(t.key, ""), " the human: \"", clip(t.human),
-                            "\" The session, last: \"", said, "\""))
-  var count = 0
-  for a in src.agents:
-    if led.seen.getOrDefault(a.key, -1) != 0:
-      inc count
-      handle[a.key] = "A" & $count
-      let report = clip(a.report)
-      new.add Offer(key: a.key, fingerprint: 0,
-                    line: &(handle.getOrDefault(a.key, ""), " agent \"", a.agent.description,
-                            "\". Its task: \"", clip(a.agent.prompt), "\" Its report: \"",
-                            if report.len > 0: report else: "(none yet)", "\""))
-  count = 0
-  for c in src.commits:
-    if led.seen.getOrDefault(c.key, -1) != 0:
-      inc count
-      handle[c.key] = "C" & $count
-      let agent = c.agent.get("")
-      let by = if agent in handle: " by " & handle.getOrDefault(agent, "")
-               elif agent in where: " by the agent in item " & $where.getOrDefault(agent, 0)
-               else: ""
-      new.add Offer(key: c.key, fingerprint: 0,
-                    line: &(handle.getOrDefault(c.key, ""), " commit", by, " in ", c.repo,
-                            ": \"", c.subject, "\""))
-  if new.len == 0: return ok[Ledger, string](led)
-  var lines: seq[string] = @[]
-  for x in new:
-    var line = x.line
-    if x.key in where: line.add " (already in item " & $where.getOrDefault(x.key, 0) & ")"
-    lines.add line
-  var titles: seq[string] = @[]
-  for it in led.items: titles.add $it.id & ". " & it.title
-  let existing = "Existing items:\n" & (if titles.len > 0: titles.join("\n") else: "(none)")
-  let asked = askModel(&(Split, existing, "\n\nMaterial:\n", lines.join("\n"), "\n"),
-                       src.cwd, model, SplitSchema)
-  if asked.isErr: return err[Ledger, string](asked.error(""))
-  var answer = asked.get(default(JsonNode))
-  var opts = Lenient
-  var got = SplitAnswer(items: @[], housekeeping: @[])
-  try:
-    got = fromJson(answer, SplitAnswer, opts)
-  except:
-    return err[Ledger, string]("the answer is not in the schema")
-  var byHandle = initTable[string, string]()
-  for k, h in pairs(handle): byHandle[h] = k
-  var taken: seq[string] = @[]   # agents and commits in an item
-  for it in led.items:
-    for k in it.sources:
-      if not k.startsWith("turn:"): taken.add k
-  for g in got.items:
-    var keys: seq[string] = @[]
-    for h in g.sources:
-      # handles only: no made-up keys
-      let key = byHandle.getOrDefault(h, "")
-      if key.len > 0 and (key.startsWith("turn:") or key notin taken): keys.add key
-    if keys.len > 0:
-      var at = -1
-      for i, it in led.items:
-        if it.id == g.id: at = i
-      if at < 0:   # numbers come from code: a new item gets the next free one
-        var n = 0
-        for it in led.items: n = max(n, it.id)
-        let words = collapse(g.title)
-        led.items.add LedgerItem(id: n + 1, title: (if words.len > 0: words else: "Untitled work"),
-                                 sources: @[])
-        at = led.items.high
-      var adding: seq[string] = @[]
-      for k in keys:
-        if k notin led.items[at].sources: adding.add k
-      for k in adding: led.items[at].sources.add k
-      for k in keys:
-        if not k.startsWith("turn:"): taken.add k
-  # Turns are sorted once. An agent or commit counts as sorted only when the
-  # split placed it or called it housekeeping; anything it dropped is offered again.
-  var skipped: seq[string] = @[]
-  for h in got.housekeeping:
-    if h in byHandle: skipped.add byHandle.getOrDefault(h, "")
-  for x in new:
-    if x.key.startsWith("turn:") or x.key in taken or x.key in skipped:
-      led.seen[x.key] = x.fingerprint
-  led.items.sort(proc (a, b: LedgerItem): int = cmp(a.id, b.id))
-  try:
-    # GAP: written on one line, not indented, and non-ASCII text as it is, not
-    # \u-escaped, because std/json has no pretty printer and no ASCII mode
-    # (README, Limitations).
-    writeJson(ledgerPath(sid), quoteJson(led))
-  except ErrorCode as e:
-    return err[Ledger, string]("cannot write the work items (" & $e & ")")
-  result = ok[Ledger, string](led)
+  if loaded.isErr: result = loaded
+  else:
+    var led = loaded.get(Ledger())
+    var where = initTable[string, int]()   # a sorted source's item
+    for it in led.items:
+      for k in it.sources: where[k] = it.id
+    proc clip(t: string): string = short(t, 300)
+    # what is new, each under a handle: turns T1, T2, ..., then agents, then
+    # commits, whose line names the handle of the agent that made them
+    var offers: seq[Offer] = @[]
+    var handle = initTable[string, string]()
+    for t in src.turns:
+      let fp = fingerprint(t.key, t.texts)
+      if led.seen.getOrDefault(t.key, -1) != fp:
+        handle[t.key] = "T" & $(offers.len + 1)
+        let said = if t.texts.len > 0: clip(t.texts[^1]) else: "(nothing yet)"
+        offers.add Offer(key: t.key, fingerprint: fp,
+                         line: &(handle.getOrDefault(t.key, ""), " the human: \"", clip(t.human),
+                                 "\" The session, last: \"", said, "\""))
+    var count = 0
+    for a in src.agents:
+      if led.seen.getOrDefault(a.key, -1) != 0:
+        inc count
+        handle[a.key] = "A" & $count
+        let report = clip(a.report)
+        offers.add Offer(key: a.key, fingerprint: 0,
+                         line: &(handle.getOrDefault(a.key, ""), " agent \"", a.agent.description,
+                                 "\". Its task: \"", clip(a.agent.prompt), "\" Its report: \"",
+                                 if report.len > 0: report else: "(none yet)", "\""))
+    count = 0
+    for c in src.commits:
+      if led.seen.getOrDefault(c.key, -1) != 0:
+        inc count
+        handle[c.key] = "C" & $count
+        let agent = c.agent.get("")
+        let by = if agent in handle: " by " & handle.getOrDefault(agent, "")
+                 elif agent in where: " by the agent in item " & $where.getOrDefault(agent, 0)
+                 else: ""
+        offers.add Offer(key: c.key, fingerprint: 0,
+                         line: &(handle.getOrDefault(c.key, ""), " commit", by, " in ", c.repo,
+                                 ": \"", c.subject, "\""))
+    if offers.len == 0: result = ok[Ledger, string](led)
+    else:
+      var lines: seq[string] = @[]
+      for x in offers:
+        var line = x.line
+        if x.key in where: line.add " (already in item " & $where.getOrDefault(x.key, 0) & ")"
+        lines.add line
+      var titles: seq[string] = @[]
+      for it in led.items: titles.add $it.id & ". " & it.title
+      let existing = "Existing items:\n" & (if titles.len > 0: titles.join("\n") else: "(none)")
+      let asked = askModel(&(Split, existing, "\n\nMaterial:\n", lines.join("\n"), "\n"),
+                           src.cwd, model, SplitSchema)
+      if asked.isErr: result = err[Ledger, string](asked.error(""))
+      else:
+        var answer = asked.get(default(JsonNode))
+        var opts = Lenient
+        var got = SplitAnswer()
+        try:
+          got = fromJson(answer, SplitAnswer, opts)
+        except:
+          return err[Ledger, string]("the answer is not in the schema")
+        var byHandle = initTable[string, string]()
+        for k, h in pairs(handle): byHandle[h] = k
+        var taken: seq[string] = @[]   # agents and commits in an item
+        for it in led.items:
+          for k in it.sources:
+            if not k.startsWith("turn:"): taken.add k
+        for g in got.items:
+          var keys: seq[string] = @[]
+          for h in g.sources:
+            # handles only: no made-up keys
+            let key = byHandle.getOrDefault(h, "")
+            if key.len > 0 and (key.startsWith("turn:") or key notin taken): keys.add key
+          if keys.len > 0:
+            var at = -1
+            for i, it in led.items:
+              if it.id == g.id: at = i
+            if at < 0:   # numbers come from code: a new item gets the next free one
+              var n = 0
+              for it in led.items: n = max(n, it.id)
+              let words = collapse(g.title)
+              let title = if words.len > 0: words else: "Untitled work"
+              led.items.add LedgerItem(id: n + 1, title: title)
+              at = led.items.high
+            var adding: seq[string] = @[]
+            for k in keys:
+              if k notin led.items[at].sources: adding.add k
+            for k in adding: led.items[at].sources.add k
+            for k in keys:
+              if not k.startsWith("turn:"): taken.add k
+        # Turns are sorted once. An agent or commit counts as sorted only when the
+        # split placed it or called it housekeeping; anything it dropped is offered again.
+        var skipped: seq[string] = @[]
+        for h in got.housekeeping:
+          if h in byHandle: skipped.add byHandle.getOrDefault(h, "")
+        for x in offers:
+          if x.key.startsWith("turn:") or x.key in taken or x.key in skipped:
+            led.seen[x.key] = x.fingerprint
+        led.items.sort(proc (a, b: LedgerItem): int = cmp(a.id, b.id))
+        try:
+          # GAP: written on one line, not indented, and non-ASCII text as it is, not
+          # \u-escaped, because std/json has no pretty printer and no ASCII mode
+          # (README, Limitations).
+          writeJson(ledgerPath(sid), quoteJson(led))
+        except ErrorCode as e:
+          return err[Ledger, string]("cannot write the work items (" & $e & ")")
+        result = ok[Ledger, string](led)
 
 # -------------------------------------------------------------------- briefs
 
@@ -509,7 +519,7 @@ proc gather(r: WorkItem; diffLimit = 60_000; turnLimit = 8000): string =
     parts.add "# Earlier attempts, not part of the current code\n" & lines.join("\n")
   result = parts.join("\n\n")
 
-proc cachePath*(sid: string; n: int): string =
+proc cachePath*(sid: string; n: int): string {.inline.} =
   ## The cache file of item n's brief.
   state("briefs", sid) & "/i" & $n & ".json"
 
@@ -539,7 +549,7 @@ proc toBrief(b: BriefRecord): Brief =
   proc findings(list: seq[FindingRecord]): seq[Entry] =
     ## A list's findings as entries.
     result = @[]
-    for f in list: result.add Entry(text: f.text, source: f.source, options: @[], recommended: -1)
+    for f in list: result.add Entry(text: f.text, source: f.source, recommended: -1)
   result = Brief(summary: b.summary)
   result.lists[SpecConflicts] = findings(b.spec_conflicts)
   result.lists[NeedsReview] = findings(b.needs_review)
@@ -550,7 +560,7 @@ proc toBrief(b: BriefRecord): Brief =
                                           recommended: d.recommended)
   for m in b.decisions_made:
     result.lists[DecisionsMade].add Entry(text: m.text, why: m.why, source: m.source,
-                                          options: @[], recommended: -1)
+                                          recommended: -1)
 
 proc parse*(b: JsonNode): Opt[Brief] =
   ## The brief in b, as the model wrote it: the summary and the five lists,
@@ -566,15 +576,15 @@ proc load*(sid: string; n: int): Opt[Cached] =
   ## Item n's cached brief; none when there is none or it cannot be read.
   let p = cachePath(sid, n)
   result = none[Cached]()
-  if not fileExists(p): return
-  var tree = parseFile(p)
-  if not tree.hasError:
-    try:
-      let c = fromJson(tree, CachedRecord, Lenient)
-      result = some(Cached(inputs: c.inputs, generated: c.generated, model: c.model,
-                           brief: toBrief(c.brief)))
-    except:
-      discard
+  if fileExists(p):
+    var tree = parseFile(p)
+    if not tree.hasError:
+      try:
+        let c = fromJson(tree, CachedRecord, Lenient)
+        result = some(Cached(inputs: c.inputs, generated: c.generated, model: c.model,
+                             brief: toBrief(c.brief)))
+      except:
+        discard
 
 proc cachedJson(c: Cached): string =
   ## A cached brief as its file holds it.
@@ -583,7 +593,7 @@ proc cachedJson(c: Cached): string =
     result = @[]
     for e in list: result.add FindingRecord(text: e.text, source: e.source)
   let lists = c.brief.lists
-  var b = BriefRecord(summary: c.brief.summary, open_decisions: @[], decisions_made: @[],
+  var b = BriefRecord(summary: c.brief.summary,
                       spec_conflicts: findings(lists[SpecConflicts]),
                       needs_review: findings(lists[NeedsReview]),
                       bug_risks: findings(lists[BugRisks]))
@@ -594,7 +604,8 @@ proc cachedJson(c: Cached): string =
   for e in lists[DecisionsMade]:
     b.decisions_made.add MadeRecord(text: e.text, why: e.why, source: e.source)
   # GAP: on one line and non-ASCII text as it is, as the ledger.
-  result = quoteJson(CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model, brief: b))
+  result = quoteJson(CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model,
+                                  brief: b))
 
 proc generate(r: WorkItem; d: Work; model = "opus";
               force = false): Result[(Cached, bool), string] =
@@ -605,19 +616,22 @@ proc generate(r: WorkItem; d: Work; model = "opus";
   let digest = toHex(sha256(prompt)).substr(0, 15)
   let cached = load(d.session, r.n)
   if cached.isSome and cached.get(Cached()).inputs == digest and not force:
-    return ok[(Cached, bool), string]((cached.get(Cached()), false))
-  let answer = askModel(prompt, d.repo, model, BriefSchema)
-  if answer.isErr: return err[(Cached, bool), string](answer.error(""))
-  # local time without its zone, as time.strftime("%Y-%m-%dT%H:%M:%S")
-  let got = parse(answer.get(default(JsonNode)))
-  if got.isNone: return err[(Cached, bool), string]("the answer is not in the schema")
-  let brief = Cached(inputs: digest, generated: ($local(getTime())).substr(0, 18), model: model,
-                     brief: got.get(Brief()))
-  try:
-    writeJson(cachePath(d.session, r.n), cachedJson(brief))
-  except ErrorCode as e:
-    return err[(Cached, bool), string]("cannot write the brief (" & $e & ")")
-  result = ok[(Cached, bool), string]((brief, true))
+    result = ok[(Cached, bool), string]((cached.get(Cached()), false))
+  else:
+    let answer = askModel(prompt, d.repo, model, BriefSchema)
+    if answer.isErr: result = err[(Cached, bool), string](answer.error(""))
+    else:
+      # local time without its zone, as time.strftime("%Y-%m-%dT%H:%M:%S")
+      let got = parse(answer.get(default(JsonNode)))
+      if got.isNone: result = err[(Cached, bool), string]("the answer is not in the schema")
+      else:
+        let brief = Cached(inputs: digest, generated: ($local(getTime())).substr(0, 18),
+                           model: model, brief: got.get(Brief()))
+        try:
+          writeJson(cachePath(d.session, r.n), cachedJson(brief))
+        except ErrorCode as e:
+          return err[(Cached, bool), string]("cannot write the brief (" & $e & ")")
+        result = ok[(Cached, bool), string]((brief, true))
 
 proc generateOne(r: WorkItem; d: Work; model: string; force: bool): (int, string) =
   ## One item's brief result for generateAll.
@@ -637,7 +651,7 @@ proc generateAll*(d: Work; numbers: seq[int] = @[]; model = "opus"; force = fals
   result = newSeq[(int, string)](todo.len)
   let step = max(jobs, 1)
   if step == 1 or todo.len <= 1:
-    for i in 0 ..< todo.len:
+    for i in 0..<todo.len:
       result[i] = generateOne(todo[i], d, model, force)
   else:
     var start = 0

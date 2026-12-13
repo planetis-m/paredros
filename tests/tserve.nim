@@ -149,8 +149,8 @@ block copy_makes_the_same_checks_as_send:
   r = post("/send", "{\"id\": \"d99\"}")
   assert r.status == 404 and r.body == "{\"draft\":null,\"error\":\"no such draft\"}", r.body
   # forged ids are refused, not written or deleted
-  assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " & quoteJson(q) &
-              ", \"option\": \"Yes\"}").status == 500, "a forged decision id"
+  assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " &
+              quoteJson(q) & ", \"option\": \"Yes\"}").status == 500, "a forged decision id"
   assert post("/withdraw", "{\"id\": \"../../x\"}").status == 500, "a forged draft id"
   r = post("/withdraw", "{\"id\": " & quoteJson(id) & "}")
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,

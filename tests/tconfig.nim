@@ -35,7 +35,8 @@ block a_json_file_beside_the_session:
 block bad_files_are_refused:
   let p = tmp() & "/bad.json"
   for text in ["""{"spek": "x"}""", """{"compare": {"label": "x"}}""", """{"spec": """, "[]",
-               """{"compare": [1]}""", """{"compare": {"label": "x", "prompt": "y", "run": "z"}}"""]:
+               """{"compare": [1]}""",
+               """{"compare": {"label": "x", "prompt": "y", "run": "z"}}"""]:
     writeText(p, text)
     assert load("", p).isErr, "refused: " & text
   let missing = load("", tmp() & "/missing.json")   # --config names a missing file

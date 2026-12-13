@@ -65,13 +65,15 @@ proc readDraft(sid, p: string): Result[Draft, string] =
       rec = fromJson(tree, DraftRecord)
     except:
       discard   # tree.errorMsg says why
-  if tree.hasError: return err[Draft, string]("cannot read " & p & ": " & tree.errorMsg)
-  let tag = toHex(sha256(sid & "/" & id)).substr(0, 5).toLowerAscii
-  result = ok[Draft, string](Draft(
-    id: id, item: rec.item, did: rec.did, question: rec.question, option: rec.option,
-    code: rec.code, brief: rec.brief, decision: $rec.item & ":" & rec.did,
-    tag: tag, text: &(rec.question, "\nMy decision: ", rec.option, ". (", tag,
-                      ", approved by me)")))
+  if tree.hasError:
+    result = err[Draft, string]("cannot read " & p & ": " & tree.errorMsg)
+  else:
+    let tag = toHex(sha256(sid & "/" & id)).substr(0, 5).toLowerAscii
+    result = ok[Draft, string](Draft(
+      id: id, item: rec.item, did: rec.did, question: rec.question, option: rec.option,
+      code: rec.code, brief: rec.brief, decision: $rec.item & ":" & rec.did,
+      tag: tag, text: &(rec.question, "\nMy decision: ", rec.option, ". (", tag,
+                        ", approved by me)")))
 
 proc allDrafts*(sid: string): Result[seq[Draft], string] =
   ## The session's drafts, by number; withdrawn ones and files of other
@@ -111,57 +113,64 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
   # std/unicode has no digit test and std/rex's \w is ASCII (README,
   # Limitations).
   if did.len == 0 or not allCharsInSet(did, IdentChars):
-    return err[Draft, string]("bad decision id")
-  let recs = readJsonl(spath)
-  let d = state("directions", sid)
-  try:
-    createDir(path(d))
-  except ErrorCode as e:
-    return err[Draft, string]("cannot make the drafts directory (" & $e & ")")
-  let all = allDrafts(sid)
-  if all.isErr: return err[Draft, string](all.error(""))
-  var mine = ""   # the decision's last draft not yet sent: saving again rewrites it
-  for x in all.get(@[]):
-    if x.decision == $item & ":" & did and deliveredAt(x, recs).isNone: mine = x.id
-  # a number is never reused, not even after Discard: withdrawn drafts keep theirs
-  var used = 0
-  try:
-    for (kind, p) in walkDir(path(d)):
-      let name = extractFilename($p)
-      if '.' in name: used = max(used, number(name.changeFileExt("")))
-  except ErrorCode as e:
-    return err[Draft, string]("cannot list the drafts (" & $e & ")")
-  let name = if mine.len > 0: mine else: "d" & $(used + 1)
-  let p = d & "/" & name & ".json"
-  # GAP: written on one line, not indented, because std/json has no pretty
-  # printer (README, Limitations).
-  let record = quoteJson(DraftRecord(
-    item: item, did: did, question: collapse(question), option: collapse(option),
-    code: code, brief: brief))
-  try:
-    writeAtomic(p, record)
-  except ErrorCode as e:
-    return err[Draft, string]("cannot write the draft (" & $e & ")")
-  result = readDraft(sid, p)
+    result = err[Draft, string]("bad decision id")
+  else:
+    let recs = readJsonl(spath)
+    let d = state("directions", sid)
+    try:
+      createDir(path(d))
+    except ErrorCode as e:
+      return err[Draft, string]("cannot make the drafts directory (" & $e & ")")
+    let all = allDrafts(sid)
+    if all.isErr:
+      result = err[Draft, string](all.error(""))
+    else:
+      var mine = ""   # the decision's last draft not yet sent: saving again rewrites it
+      for x in all.get(@[]):
+        if x.decision == $item & ":" & did and deliveredAt(x, recs).isNone: mine = x.id
+      # a number is never reused, not even after Discard: withdrawn drafts keep theirs
+      var used = 0
+      try:
+        for (kind, p) in walkDir(path(d)):
+          let name = extractFilename($p)
+          if '.' in name: used = max(used, number(name.changeFileExt("")))
+      except ErrorCode as e:
+        return err[Draft, string]("cannot list the drafts (" & $e & ")")
+      let name = if mine.len > 0: mine else: "d" & $(used + 1)
+      let p = d & "/" & name & ".json"
+      # GAP: written on one line, not indented, because std/json has no pretty
+      # printer (README, Limitations).
+      let record = quoteJson(DraftRecord(
+        item: item, did: did, question: collapse(question), option: collapse(option),
+        code: code, brief: brief))
+      try:
+        writeAtomic(p, record)
+      except ErrorCode as e:
+        return err[Draft, string]("cannot write the draft (" & $e & ")")
+      result = readDraft(sid, p)
 
 proc withdraw*(sid, spath, name: string): Result[bool, string] =
   ## Discard: draft `name` becomes d<N>.withdrawn, so its number is never
   ## reused. True when there was such a draft. The error says the id is bad,
   ## the draft already reached the session (it has the answer, so the draft
   ## stays), or the file cannot be renamed.
-  if number(name) < 0: return err[bool, string]("bad draft id")
-  let p = state("directions", sid) & "/" & name
   result = ok[bool, string](false)
-  if fileExists(p & ".json"):
-    let dr = readDraft(sid, p & ".json")
-    if dr.isErr: return err[bool, string](dr.error(""))
-    if deliveredAt(dr.get(Draft()), readJsonl(spath)).isSome:
-      return err[bool, string]("already sent to the session")
-    try:
-      moveFile(path(p & ".json"), path(p & ".withdrawn"))
-      result = ok[bool, string](true)
-    except ErrorCode as e:
-      result = err[bool, string]("cannot withdraw the draft (" & $e & ")")
+  if number(name) < 0:
+    result = err[bool, string]("bad draft id")
+  else:
+    let p = state("directions", sid) & "/" & name
+    if fileExists(p & ".json"):
+      let dr = readDraft(sid, p & ".json")
+      if dr.isErr:
+        result = err[bool, string](dr.error(""))
+      elif deliveredAt(dr.get(Draft()), readJsonl(spath)).isSome:
+        result = err[bool, string]("already sent to the session")
+      else:
+        try:
+          moveFile(path(p & ".json"), path(p & ".withdrawn"))
+          result = ok[bool, string](true)
+        except ErrorCode as e:
+          result = err[bool, string]("cannot withdraw the draft (" & $e & ")")
 
 # ------------------------------------------------------------------- checks
 
@@ -185,35 +194,40 @@ proc draftsState*(sid, spath: string;
   ## ledger cannot be read.
   let recs = readJsonl(spath)
   let all = allDrafts(sid)
-  if all.isErr: return err[seq[DraftState], string](all.error(""))
-  var known = tips
-  var states: seq[DraftState] = @[]
-  for dr in all.get(@[]):
-    let sent = deliveredAt(dr, recs)
-    if sent.isNone and dr.code.len > 0 and known.isNone:
-      let now = codeTips(spath)
-      if now.isErr: return err[seq[DraftState], string](now.error(""))
-      known = some(now.get(initTable[int, string]()))
-    states.add DraftState(id: dr.id, decision: dr.decision, item: dr.item, question: dr.question,
-                       option: dr.option, text: dr.text, delivered: sent,
-                       stale: if sent.isSome: @[]
-                              else: staleFacts(dr, sid, known.get(initTable[int, string]())))
-  result = ok[seq[DraftState], string](states)
+  if all.isErr:
+    result = err[seq[DraftState], string](all.error(""))
+  else:
+    var known = tips
+    var states: seq[DraftState] = @[]
+    for dr in all.get(@[]):
+      let sent = deliveredAt(dr, recs)
+      if sent.isNone and dr.code.len > 0 and known.isNone:
+        let now = codeTips(spath)
+        if now.isErr: return err[seq[DraftState], string](now.error(""))
+        known = some(now.get(initTable[int, string]()))
+      states.add DraftState(id: dr.id, decision: dr.decision, item: dr.item,
+                            question: dr.question, option: dr.option, text: dr.text,
+                            delivered: sent,
+                            stale: if sent.isSome: @[]
+                                   else: staleFacts(dr, sid, known.get(initTable[int, string]())))
+    result = ok[seq[DraftState], string](states)
 
 proc check*(sid, spath, name: string): Result[Verdict, string] =
   ## The one re-check before a draft's text leaves paredros (Copy on a page): its
   ## state, and why it may not go now (none when it may). The error says why
   ## the drafts cannot be read.
   let all = draftsState(sid, spath)
-  if all.isErr: return err[Verdict, string](all.error(""))
-  var v = Verdict(draft: none[DraftState](), why: some("no such draft"))
-  for st in all.get(@[]):
-    if st.id == name:
-      v.draft = some(st)
-      v.why = if st.delivered.isSome:
-                some("already sent to the session at " & st.delivered.get("").substr(0, 15))
-              elif st.stale.len > 0:
-                some("the facts changed since you decided; save it again on its page")
-              else:
-                none[string]()
-  result = ok[Verdict, string](v)
+  if all.isErr:
+    result = err[Verdict, string](all.error(""))
+  else:
+    var v = Verdict(why: some("no such draft"))
+    for st in all.get(@[]):
+      if st.id == name:
+        v.draft = some(st)
+        v.why = if st.delivered.isSome:
+                  some("already sent to the session at " & st.delivered.get("").substr(0, 15))
+                elif st.stale.len > 0:
+                  some("the facts changed since you decided; save it again on its page")
+                else:
+                  none[string]()
+    result = ok[Verdict, string](v)

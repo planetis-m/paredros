@@ -55,14 +55,16 @@ proc obj*(fields: openArray[(string, string)]): string =
 
 proc user*(text, ts: string; cwd = ""): string =
   ## A message the human typed, with cwd if given.
-  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)), ("origin", obj([("kind", quoteJson"human")])),
-            ("uuid", quoteJson("u-" & ts)), ("message", obj([("content", quoteJson(text))]))]
+  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)),
+            ("origin", obj([("kind", quoteJson"human")])), ("uuid", quoteJson("u-" & ts)),
+            ("message", obj([("content", quoteJson(text))]))]
   if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
   result = obj(f)
 
 proc tool*(name, id: string; input: openArray[(string, string)]): string =
   ## A tool_use block's members (name, id, input) for assistant().
-  obj([("type", quoteJson"tool_use"), ("name", quoteJson(name)), ("id", quoteJson(id)), ("input", obj(input))])
+  obj([("type", quoteJson"tool_use"), ("name", quoteJson(name)), ("id", quoteJson(id)),
+       ("input", obj(input))])
 
 proc bash*(id, command: string): string =
   ## A Bash tool use, for assistant().
@@ -221,7 +223,8 @@ proc setUp*() =
       "\"uuid\": \"u-2026-11-09T08:00:00Z\"", "\"uuid\": \"u0\""),
     assistant("2026-11-09T08:30:00Z", "The fix is done; the review agrees. Push it?"),
     user("looks fine, push it", "2026-11-09T08:31:00Z"),
-    obj([("type", quoteJson"system"), ("subtype", quoteJson"turn_duration"), ("timestamp", quoteJson"2026-11-09T08:31:05Z")])])
+    obj([("type", quoteJson"system"), ("subtype", quoteJson"turn_duration"),
+         ("timestamp", quoteJson"2026-11-09T08:31:05Z")])])
   let sub = proj & "/" & Sid & "/subagents"
   writeJsonl(sub & "/agent-a1111111111111111.jsonl", [
     obj([("type", quoteJson"user"), ("timestamp", quoteJson"2026-11-09T08:01:00Z"),
@@ -256,12 +259,13 @@ proc setUp*() =
   discard sh(solo, ["git", "add", "."])
   discard sh(solo, ["git", "commit", "-q", "-m", "human: my notes"], "2026-11-09T10:25:00Z")
   writeJsonl(root & "/claude/projects/-solo/" & Solo & ".jsonl", [
-    user("fix the parser on empty input, then the quote escaping", "2026-11-09T10:00:00Z", solo),
-    assistant("2026-11-09T10:05:00Z", tool = bash("t1", "git add . && git commit -q -m 'parse: first try'"),
-              cwd = solo),
+    user("fix the parser on empty input, then the quote escaping", "2026-11-09T10:00:00Z",
+         solo),
+    assistant("2026-11-09T10:05:00Z",
+              tool = bash("t1", "git add . && git commit -q -m 'parse: first try'"), cwd = solo),
     assistant("2026-11-09T10:07:00Z", "The parser now accepts empty input."),
-    assistant("2026-11-09T10:19:40Z", tool = bash("t2", "git commit -q -am 'render: escape quotes'"),
-              cwd = solo),
+    assistant("2026-11-09T10:19:40Z",
+              tool = bash("t2", "git commit -q -am 'render: escape quotes'"), cwd = solo),
     assistant("2026-11-09T10:21:00Z", "Quotes are escaped now. Should `'` be escaped too?"),
     user("yes, both", "2026-11-09T10:30:00Z")])
 

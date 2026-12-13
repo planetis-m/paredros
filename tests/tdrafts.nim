@@ -23,14 +23,16 @@ proc stateOf(sid, spath, id: string): DraftState =
 proc writeCache(sid: string; n: int; inputs: string) =
   ## Item n's cached brief, with these inputs and the summary "s".
   try:
-    writeJson(cachePath(sid, n), "{\"inputs\": " & quoteJson(inputs) & ", \"brief\": {\"summary\": \"s\"}}")
+    writeJson(cachePath(sid, n),
+              "{\"inputs\": " & quoteJson(inputs) & ", \"brief\": {\"summary\": \"s\"}}")
   except:
     quit "cannot write the brief"
 
 block a_draft_is_a_record_and_its_text_is_derived:
   resetState()
   let d = state("directions", Sid)
-  writeText(d & "/d1.md", "status: draft\nfacts:\n- ref master 0\n---\nDrop f7. (d1, approved by me)\n")
+  writeText(d & "/d1.md",
+            "status: draft\nfacts:\n- ref master 0\n---\nDrop f7. (d1, approved by me)\n")
   let none = allDrafts(Sid)
   assert none.isOk and none.get(@[Draft()]).len == 0, "an old-format file is no draft"
   let dr = decide(Sid, spathOf(Sid), 7, "abc", "Q\nwith a line?", "Yes")
@@ -50,7 +52,8 @@ block a_draft_is_a_record_and_its_text_is_derived:
     else: discard
   assert keys == @["item", "did", "question", "option", "code", "brief"], "the record's keys"
   let tg = dr.get(Draft()).tag
-  assert tg.len == 6 and dr.get(Draft()).text == "Q with a line?\nMy decision: Yes. (" & tg & ", approved by me)"
+  assert tg.len == 6 and
+    dr.get(Draft()).text == "Q with a line?\nMy decision: Yes. (" & tg & ", approved by me)"
   writeText(d & "/d8.json", "not a draft")
   let w = withdraw(Sid, spathOf(Sid), "d2")
   assert w.isOk and w.get(false), "withdrawn, whatever another draft file holds"

@@ -245,7 +245,7 @@ proc run*(cmd: openArray[string]; timeout: int; input = ""; cwd = ""): Result[Co
   ## started) and the error says it timed out. The error also says when the
   ## child could not be started or read.
   let deadline = getMonoTime() + initDuration(seconds = timeout)
-  var ran = Completed(code: -1, output: "", errors: "")
+  var ran = Completed(code: -1)
   var timedOut = false
   try:
     # GAP: a program that cannot be found or started is a run that exits 127,
@@ -280,7 +280,7 @@ proc git*(wd: string; args: openArray[string]; timeout = 20): Opt[string] =
   var cmd = @["git", "--no-optional-locks", "-C", wd]
   for a in args: cmd.add a
   let r = run(cmd, timeout)
-  let ran = r.get(Completed(code: -1, output: "", errors: ""))
+  let ran = r.get(Completed(code: -1))
   result = if r.isOk and ran.code == 0: some(ran.output.strip(leading = false, chars = {'\n'}))
            else: none[string]()
 
@@ -326,6 +326,6 @@ proc gitWrites*(recs: openArray[Rec]): seq[GitWrite] =
         for d in groups(cmd, gitC):
           if d notin dirs: dirs.add d
         let id = u.tool.id
-        result.add GitWrite(start: u.timestamp,
-                            done: if id in ends: some(ends.getOrDefault(id, "")) else: none[string](),
-                            dirs: dirs, cwd: if r.cwd.len > 0: some(r.cwd) else: none[string]())
+        let done = if id in ends: some(ends.getOrDefault(id, "")) else: none[string]()
+        let cwd = if r.cwd.len > 0: some(r.cwd) else: none[string]()
+        result.add GitWrite(start: u.timestamp, done: done, dirs: dirs, cwd: cwd)
