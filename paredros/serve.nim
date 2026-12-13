@@ -9,7 +9,7 @@
 ## questions continue that fork, so the companion keeps the conversation. The
 ## session itself is never touched.
 
-import std/[syncio, strutils, os, envvars, osproc, json, locks, monotimes, times, unicode,
+import std/[syncio, strutils, os, envvars, osproc, json, jsonfmt, locks, monotimes, times, unicode,
             base64, opt, result, httpserver, ioring, threadpool]
 import std/crypto/sysrand
 import state, session, config, render, brief, pages, drafts, companion
@@ -210,32 +210,13 @@ proc bare(status: int): Reply =
   # Limitations).
   Reply(status: status)
 
-type
-  ErrorRes = object
-    error: string
-  OkRes = object
-    ok: bool
-  DraftsRes = object
-    drafts: seq[DraftState]
-  DecideRes = object
-    id, text: string
-  DraftErrorRes = object
-    draft: Opt[DraftState]
-    error: string
-  SendRes = object
-    draft: Opt[DraftState]
-    text: string
-  AskRes = object
-    html: string
-    refused: seq[string]
-
-proc json[T](status: int; body: T): Reply =
+proc json(status: int; body: Json): Reply =
   ## A JSON response, never cached.
-  Reply(status: status, body: quoteJson(body), kind: "application/json", noStore: true)
+  Reply(status: status, body: $body, kind: "application/json", noStore: true)
 
 proc failed(why: string): Reply =
   ## A 500 that tells the page what went wrong instead of hanging it.
-  json(500, ErrorRes(error: runeSubStr(why, 0, 400)))
+  json(500, %{"error": runeSubStr(why, 0, 400)})
 
 proc refusal(s: Server; c: HttpConnection): Opt[Reply] =
   ## Why the request is refused before it is looked at; none when it may go on.
@@ -284,7 +265,7 @@ proc page(s: Server; c: HttpConnection): Result[Reply, string] =
     # <script src> passes the Host check, but its browser says cross-site
     # (no header at all: an old browser, or curl)
     let site = c.requestHeader("Sec-Fetch-Site")
-    let js = "window.PAREDROS={token:" & quoteJson(s.token) & "};"
+    let js = "window.PAREDROS={token:" & $(%s.token) & "};"
     result = if c.countRequestHeader("Sec-Fetch-Site") > 0 and site notin ["same-origin", "none"]:
                ok[Reply, string](bare(403))
              else:
@@ -305,7 +286,7 @@ proc act(s: Server; path, body: string): Reply =
   ## One of the five POST actions: JSON in, JSON out; a failure is a 500 that
   ## says what went wrong.
   # GAP (every reply): non-ASCII text is written as it is, not \u-escaped,
-  # because std/json has no ASCII mode (README, Limitations).
+  # because std/jsonfmt has no ASCII mode (README, Limitations).
   # GAP: why a body is not JSON is said in std/json's words, its only message.
   var q = parseJson(if body.len > 0: body else: "{}")
   if q.hasError:
@@ -316,7 +297,7 @@ proc act(s: Server; path, body: string): Reply =
       # code tips as the last build found them; /send checks live
       let all = draftsState(s.sid, s.spath, builtTips(s.dest))
       if all.isErr: result = failed(all.error(""))
-      else: result = json(200, DraftsRes(drafts: all.get(@[])))
+      else: result = json(200, %{"drafts": all.get(@[])})
     of "/decide":
       let item = number(q{"item"})
       result = failed("the item is not a number")
@@ -330,7 +311,7 @@ proc act(s: Server; path, body: string): Reply =
           let dr = decide(s.sid, s.spath, item.get(0), q{"did"}.getStr, q{"question"}.getStr,
                           q{"option"}.getStr, code = q{"ref"}.getStr, brief = q{"brief"}.getStr)
           if dr.isErr: result = failed(dr.error(""))
-          else: result = json(200, DecideRes(id: dr.get(Draft()).id, text: dr.get(Draft()).text))
+          else: result = json(200, %{"id": dr.get(Draft()).id, "text": dr.get(Draft()).text})
     of "/withdraw":
       let w = withdraw(s.sid, s.spath, q{"id"}.getStr)
       if w.isErr:
@@ -338,11 +319,11 @@ proc act(s: Server; path, body: string): Reply =
         let c = check(s.sid, s.spath, q{"id"}.getStr)
         if c.isOk and c.get(Verdict()).draft.isSome and
             c.get(Verdict()).draft.get(DraftState()).delivered.isSome:
-          result = json(409, DraftErrorRes(draft: c.get(Verdict()).draft, error: w.error("")))
+          result = json(409, %{"draft": %c.get(Verdict()).draft, "error": %w.error("")})
         else:
           result = failed(w.error(""))
       else:
-        result = json(200, OkRes(ok: true))
+        result = json(200, %{"ok": true})
     of "/send":
       # the one re-check; every answer carries the draft's state
       let checked = check(s.sid, s.spath, q{"id"}.getStr)
@@ -351,10 +332,10 @@ proc act(s: Server; path, body: string): Reply =
       else:
         let v = checked.get(Verdict())
         result = if v.why.isNone:
-                   json(200, SendRes(draft: v.draft, text: v.draft.get(DraftState()).text))
+                   json(200, %{"draft": %v.draft, "text": %v.draft.get(DraftState()).text})
                  else:
                    json(if v.draft.isSome: 409 else: 404,
-                        DraftErrorRes(draft: v.draft, error: v.why.get("")))
+                        %{"draft": %v.draft, "error": %v.why.get("")})
     else:
       # /ask; no item (the index page) is 0
       let it = q{"item"}
@@ -379,7 +360,7 @@ proc act(s: Server; path, body: string): Reply =
           result = failed(answer.error(""))
         else:
           let (text, denied) = answer.get(("", newSeq[string]()))
-          result = json(200, AskRes(html: $markdown(text), refused: denied))
+          result = json(200, %{"html": %($markdown(text)), "refused": %denied})
 
 # ------------------------------------------------------------------- serving
 

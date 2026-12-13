@@ -1,7 +1,7 @@
 ## paredros's own files: where each session's state lives, how files are written,
 ## the companion forks, and the few text helpers every layer shares.
 
-import std/[syncio, strutils, os, paths, dirs, files, appdirs, json, unicode, rex]
+import std/[syncio, strutils, os, paths, dirs, files, appdirs, unicode, rex]
 import std/crypto/sysrand
 
 proc home*(): string =
@@ -49,12 +49,6 @@ proc collapse*(text: string): string =
       if gap: result.add ' '
       gap = false
       result.add r
-
-proc quoteJson*[T](value: T): string =
-  ## value (a string, a number, a seq or an object of them) as JSON text, on
-  ## one line: std/json's `toJson`, then `$`.
-  var t = toJson(value)
-  result = $t
 
 proc subGroup*(s: string; r: Regex; before = "", after = ""): string =
   ## s with every match of r replaced by its first group between before and

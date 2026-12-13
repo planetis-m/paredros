@@ -12,7 +12,7 @@
 ##   {"summary": "s"}).
 ## A run with the wrong schema for its prompt fails, as fake_model asserts.
 
-import std/[syncio, strutils, os, envvars, cmdline, json]
+import std/[syncio, strutils, os, envvars, cmdline, json, jsonfmt]
 import std/posix/posix
 import ../paredros/[state, brief]
 
@@ -47,7 +47,7 @@ proc main() =
       inc n
       dir = log & "/" & $n
     try:
-      writeFile(log & "/" & $n & "/argv", quoteJson(argv))
+      writeFile(log & "/" & $n & "/argv", $(%argv))
       writeFile(log & "/" & $n & "/prompt", prompt)
     except:
       quit "fake claude: cannot write the log"
@@ -84,20 +84,20 @@ proc main() =
         let sp = line.find(' ')
         if sp > 1 and line[0] in {'T', 'A', 'C'} and line.substr(1, sp - 1).allCharsInSet(Digits):
           handles.add line.substr(0, sp - 1)
-      var items, skipped: seq[string] = @[]
+      var items: seq[Json] = @[]
+      var skipped: seq[string] = @[]
       for h in handles:
         if wanted(h, housekeeping): skipped.add h
       for p in split:
         var hs: seq[string] = @[]
         for h in handles:
           if wanted(h, p.handles): hs.add h
-        items.add "{\"id\": " & $p.id & ", \"title\": " & quoteJson(p.title) & ", \"sources\": " &
-          quoteJson(hs) & "}"
-      stdout.write "{\"result\": \"ok\", \"structured_output\": {\"items\": [" & items.join(", ") &
-        "], \"housekeeping\": " & quoteJson(skipped) & "}}\n"
+        items.add %{"id": %p.id, "title": %p.title, "sources": %hs}
+      stdout.write $(%{"result": %"ok",
+                       "structured_output": %{"items": %items, "housekeeping": %skipped}}) & "\n"
     else:
       if schema != BriefSchema: quit "fake claude: a brief without its schema"
-      stdout.write "{\"result\": \"ok\", \"structured_output\": " &
-        (if answer.len > 0: answer else: "{\"summary\": \"s\"}") & "}\n"
+      let output = if answer.len > 0: Json(answer) else: %{"summary": "s"}
+      stdout.write $(%{"result": %"ok", "structured_output": output}) & "\n"
 
 main()

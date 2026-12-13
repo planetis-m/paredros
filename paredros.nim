@@ -1,4 +1,4 @@
-## paredros: understand and decide on what a Claude Code session did.
+## Helps you understand and decide on what a Claude Code session did.
 ##
 ## Reads only what already exists: the transcripts Claude Code writes and the
 ## git repositories and worktrees the session works in. Agents never load paredros

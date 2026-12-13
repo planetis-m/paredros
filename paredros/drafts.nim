@@ -4,7 +4,7 @@
 ## brief before its text leaves paredros, and delivered when the human pastes its
 ## text, which ends `(<tag>, approved by me)`, into the session.
 
-import std/[syncio, strutils, os, paths, dirs, files, algorithm, tables, json, opt, result]
+import std/[syncio, strutils, os, paths, dirs, files, algorithm, tables, json, jsonfmt, opt, result]
 import std/crypto/sha2
 import state, session, brief, work
 
@@ -138,9 +138,9 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
         return err[Draft, string]("cannot list the drafts (" & $e & ")")
       let name = if mine.len > 0: mine else: "d" & $(used + 1)
       let p = d & "/" & name & ".json"
-      # GAP: written on one line, not indented, because std/json has no pretty
-      # printer (README, Limitations).
-      let record = quoteJson(DraftRecord(
+      # GAP: written on one line, not indented, because std/jsonfmt has no
+      # pretty printer (README, Limitations).
+      let record = $(%DraftRecord(
         item: item, did: did, question: collapse(question), option: collapse(option),
         code: code, brief: brief))
       try:

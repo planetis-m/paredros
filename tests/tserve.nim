@@ -2,7 +2,8 @@
 ## `paredros serve --port=0` runs on the coordinator fixture, on a port the
 ## system picks; curl is the browser, and the fake `claude` is the companion.
 
-import std/[syncio, strutils, os, paths, osproc, streams, envvars, assertions, json, opt, result]
+import std/[syncio, strutils, os, paths, osproc, streams, envvars, assertions, json, jsonfmt, opt,
+            result]
 import fixtures
 import ../paredros/[state, session, brief, serve]
 
@@ -130,35 +131,34 @@ block copy_makes_the_same_checks_as_send:
   except:
     quit "cannot write the brief"
   # the page showed brief h1; it was rewritten before Save: the saved decision is out of date
-  let decide = "{\"item\": 7, \"did\": " & quoteJson(did) & ", \"question\": " & quoteJson(q) &
-               ", \"option\": \"Yes\", \"brief\": "
-  var r = post("/decide", decide & "\"h1\"}")
+  var r = post("/decide", $(%{"item": %7, "did": %did, "question": %q, "option": %"Yes",
+                              "brief": %"h1"}))
   assert r.status == 200, "saved: " & r.body
   let id = idOf(r.body)
-  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
+  r = post("/send", $(%{"id": id}))
   assert r.status == 409, "out of date: " & r.body
   assert "\"stale\":[\"New evidence.\"]" in r.body, "the page repaints from it: " & r.body
-  discard post("/decide", decide & "\"h2\"}")
-  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
+  discard post("/decide", $(%{"item": %7, "did": %did, "question": %q, "option": %"Yes",
+                              "brief": %"h2"}))
+  r = post("/send", $(%{"id": id}))
   var sent = parseJson(r.body)
   assert r.status == 200 and sent{"text"}.getStr.splitLines[0] == q, "copied: " & r.body
   writeText(spath, before & user(sent{"text"}.getStr, "2026-11-09T09:00:00Z") & "\n")  # pasted
-  r = post("/send", "{\"id\": " & quoteJson(id) & "}")
+  r = post("/send", $(%{"id": id}))
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,
     "already sent: " & r.body
   r = post("/send", "{\"id\": \"d99\"}")
   assert r.status == 404 and r.body == "{\"draft\":null,\"error\":\"no such draft\"}", r.body
   # forged ids are refused, not written or deleted
-  assert post("/decide", "{\"item\": 7, \"did\": \"x\\n- code 7 y\", \"question\": " &
-              quoteJson(q) & ", \"option\": \"Yes\"}").status == 500, "a forged decision id"
+  assert post("/decide", $(%{"item": %7, "did": %"x\n- code 7 y", "question": %q,
+                             "option": %"Yes"})).status == 500, "a forged decision id"
   assert post("/withdraw", "{\"id\": \"../../x\"}").status == 500, "a forged draft id"
-  r = post("/withdraw", "{\"id\": " & quoteJson(id) & "}")
+  r = post("/withdraw", $(%{"id": id}))
   assert r.status == 409 and "\"delivered\":\"2026-11-09T09:00" in r.body,
     "Discard after pasting is refused; the page repaints it as sent: " & r.body
   writeText(spath, before)   # not pasted after all
-  assert post("/withdraw", "{\"id\": " & quoteJson(id) & "}").status == 200, "Discard"
-  r = post("/decide", "{\"item\": 7, \"did\": \"other\", \"question\": " & quoteJson(q) &
-           ", \"option\": \"No\"}")
+  assert post("/withdraw", $(%{"id": id})).status == 200, "Discard"
+  r = post("/decide", $(%{"item": %7, "did": %"other", "question": %q, "option": %"No"}))
   assert idOf(r.body) != id, "Discard never frees a number"
 
 block the_question_carries_the_pages_brief:

@@ -279,7 +279,7 @@ Files and JSON:
 - The JSON files paredros writes (the ledger, the brief cache, drafts, the
   companion's settings) and the server's replies are on one line, not
   indented, with non-ASCII text as it is, not `\u`-escaped. Both are valid
-  JSON. std/json has no pretty printer and no ASCII mode.
+  JSON. std/jsonfmt has no pretty printer and no ASCII mode.
 - Why a config file, a request body or the model's answer is not JSON is
   told in std/json's own message, the only one it gives.
 - Times are read only as `YYYY-MM-DDTHH:MM:SS`, with a fraction, then `Z`,
@@ -303,8 +303,6 @@ Text:
   std/unicode has no digit test.
 - `\x1c`..`\x1f` are not white space: they are not stripped and do not
   separate words, because std/unicode's white space list leaves them out.
-- A C-quoted path in a diff with bytes that are not UTF-8 keeps them, not
-  U+FFFD, because std/unicode has no decoding with replacement.
 - The "From" line drops a clock time right after `:`, `.`, `/` or `-`
   (`x-10:01`) or right before `:` (`1:23:4` loses `1:23`), and of
   separators in a row takes out only the first (`(10:01, 10:05)` leaves

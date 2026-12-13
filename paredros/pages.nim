@@ -4,8 +4,8 @@
 ## design is frozen in DESIGN.md; change it there first. The pages share
 ## static/paredros.css and static/paredros.js, which `build` copies beside them.
 
-import std/[syncio, strutils, os, paths, dirs, tables, algorithm, json, rex, times, unicode,
-            opt, result]
+import std/[syncio, strutils, os, paths, dirs, tables, algorithm, json, jsonfmt, rex, times,
+            unicode, opt, result]
 import state, config, render, brief, work
 
 let
@@ -415,7 +415,7 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
         var tips = initOrderedTable[string, string]()
         for r in d.items: tips[$r.n] = r.code.tip
         doing = "write tips.json"
-        writeAtomic(dest & "/tips.json", quoteJson(tips))
+        writeAtomic(dest & "/tips.json", $(%tips))
         doing = "write index.html"
         writeAtomic(dest & "/index.html", $indexPage(d))
       except ErrorCode as e:

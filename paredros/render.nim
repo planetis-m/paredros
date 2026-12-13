@@ -473,9 +473,6 @@ proc gitPath(p: string): string =
   ## characters (octal bytes for non-ASCII), and without its a/ or b/ side.
   var p = p
   if p.len > 1 and p[0] == '"' and p[^1] == '"':
-    # GAP: bytes that are not UTF-8 stay as they are, not replaced by U+FFFD,
-    # because std/unicode has no decoding with replacement (README,
-    # Limitations).
     var output = ""
     let s = p.substr(1, p.len - 2)
     var i = 0

@@ -5,7 +5,7 @@
 ## Code's config there before anything runs, so no test touches the real
 ## data directory or ~/.claude.
 
-import std/[syncio, strutils, os, paths, dirs, tempfiles, envvars, json, opt, result]
+import std/[syncio, strutils, os, paths, dirs, tempfiles, envvars, json, jsonfmt, opt, result]
 import ../paredros/[state, session, config, brief, work]
 
 const
@@ -45,49 +45,38 @@ proc sh*(cwd: string; cmd: openArray[string]; date = "2026-11-09T08:05:00Z"): st
 
 # ----------------------------------------------------- transcript records
 
-proc obj*(fields: openArray[(string, string)]): string =
-  ## A JSON object of the given members; each value is JSON text already.
-  result = "{"
-  for i, (k, v) in fields:
-    if i > 0: result.add ", "
-    result.add quoteJson(k) & ": " & v
-  result.add "}"
-
 proc user*(text, ts: string; cwd = ""): string =
   ## A message the human typed, with cwd if given.
-  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)),
-            ("origin", obj([("kind", quoteJson"human")])), ("uuid", quoteJson("u-" & ts)),
-            ("message", obj([("content", quoteJson(text))]))]
-  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
-  result = obj(f)
+  var f = @[("type", %"user"), ("timestamp", %ts), ("origin", %{"kind": "human"}),
+            ("uuid", %("u-" & ts)), ("message", %{"content": text})]
+  if cwd.len > 0: f.add ("cwd", %cwd)
+  result = $(%f)
 
-proc tool*(name, id: string; input: openArray[(string, string)]): string =
-  ## A tool_use block's members (name, id, input) for assistant().
-  obj([("type", quoteJson"tool_use"), ("name", quoteJson(name)), ("id", quoteJson(id)),
-       ("input", obj(input))])
+proc tool*(name, id: string; input: openArray[(string, Json)]): Json =
+  ## A tool_use block (name, id, input) for assistant().
+  %{"type": %"tool_use", "name": %name, "id": %id, "input": %input}
 
-proc bash*(id, command: string): string =
+proc bash*(id, command: string): Json =
   ## A Bash tool use, for assistant().
-  tool("Bash", id, [("command", quoteJson(command))])
+  tool("Bash", id, {"command": %command})
 
-proc assistant*(ts: string; text = ""; tool = ""; cwd = ""): string =
+proc assistant*(ts: string; text = ""; tool = Json(""); cwd = ""): string =
   ## A record of the session speaking: a text
   ## block, a tool_use block (see tool and bash), or both; with cwd if given.
-  var content: seq[string] = @[]
-  if text.len > 0: content.add obj([("type", quoteJson"text"), ("text", quoteJson(text))])
+  var content: seq[Json] = @[]
+  if text.len > 0: content.add %{"type": "text", "text": text}
   if tool.len > 0: content.add tool
-  var f = @[("type", quoteJson"assistant"), ("timestamp", quoteJson(ts)),
-            ("message", obj([("content", "[" & content.join(", ") & "]")]))]
-  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
-  result = obj(f)
+  var f = @[("type", %"assistant"), ("timestamp", %ts), ("message", %{"content": content})]
+  if cwd.len > 0: f.add ("cwd", %cwd)
+  result = $(%f)
 
 proc toolResult*(id, ts: string; cwd = ""): string =
   ## The record of a tool call's result, made at ts.
-  var f = @[("type", quoteJson"user"), ("timestamp", quoteJson(ts)),
-            ("message", obj([("content", "[" & obj([("type", quoteJson"tool_result"),
-              ("tool_use_id", quoteJson(id)), ("content", quoteJson"ok")]) & "]")]))]
-  if cwd.len > 0: f.add ("cwd", quoteJson(cwd))
-  result = obj(f)
+  var f = @[("type", %"user"), ("timestamp", %ts),
+            ("message", %{"content": [%{"type": "tool_result", "tool_use_id": id,
+                                        "content": "ok"}]})]
+  if cwd.len > 0: f.add ("cwd", %cwd)
+  result = $(%f)
 
 proc writeJsonl*(p: string; recs: openArray[string]) =
   ## A transcript: one record per line.
@@ -129,19 +118,17 @@ proc fake*(split: openArray[(string, seq[string])] = []; brief = ""; raw = ""): 
   while dirExists(tmp() & "/calls-" & $n): inc n
   result = tmp() & "/calls-" & $n
   try: createDir(path(result)) except: quit "no " & result
-  var items: seq[string] = @[]
-  var housekeeping = "[]"
+  var items: seq[Json] = @[]
+  var housekeeping: seq[string] = @[]
   for (key, handles) in split:
-    var hs: seq[string] = @[]
-    for h in handles: hs.add quoteJson(h)
     if key == "housekeeping":
-      housekeeping = "[" & hs.join(", ") & "]"
+      housekeeping = handles
     elif key.len > 0 and key.allCharsInSet(Digits):
-      items.add obj([("id", key), ("handles", "[" & hs.join(", ") & "]")])
+      items.add %{"id": Json(key), "handles": %handles}
     else:
-      items.add obj([("title", quoteJson(key)), ("handles", "[" & hs.join(", ") & "]")])
-  writeText(tmp() & "/plan.json", obj([("split", "[" & items.join(", ") & "]"),
-    ("housekeeping", housekeeping), ("brief", quoteJson(brief)), ("raw", quoteJson(raw))]))
+      items.add %{"title": %key, "handles": %handles}
+  writeText(tmp() & "/plan.json", $(%{"split": %items, "housekeeping": %housekeeping,
+                                     "brief": %brief, "raw": %raw}))
   let bin = (try: $paths.getCurrentDir() except: ".") & "/nimcache/tests/bin"
   try:
     putEnv("FAKE_PLAN", tmp() & "/plan.json")
@@ -220,26 +207,25 @@ proc setUp*() =
   let proj = root & "/claude/projects/-proj"
   writeJsonl(proj & "/" & Sid & ".jsonl", [
     user("fix the field default crash", "2026-11-09T08:00:00Z", repo).replace(
-      "\"uuid\": \"u-2026-11-09T08:00:00Z\"", "\"uuid\": \"u0\""),
+      "\"uuid\":\"u-2026-11-09T08:00:00Z\"", "\"uuid\":\"u0\""),
     assistant("2026-11-09T08:30:00Z", "The fix is done; the review agrees. Push it?"),
     user("looks fine, push it", "2026-11-09T08:31:00Z"),
-    obj([("type", quoteJson"system"), ("subtype", quoteJson"turn_duration"),
-         ("timestamp", quoteJson"2026-11-09T08:31:05Z")])])
+    $(%{"type": "system", "subtype": "turn_duration", "timestamp": "2026-11-09T08:31:05Z"})])
   let sub = proj & "/" & Sid & "/subagents"
   writeJsonl(sub & "/agent-a1111111111111111.jsonl", [
-    obj([("type", quoteJson"user"), ("timestamp", quoteJson"2026-11-09T08:01:00Z"),
-         ("message", obj([("content", quoteJson("Fix it in " & wt))]))]),
+    $(%{"type": %"user", "timestamp": %"2026-11-09T08:01:00Z",
+        "message": %{"content": "Fix it in " & wt}}),
     assistant("2026-11-09T08:04:30Z", tool = bash("t1", "cd " & wt & " && git commit -q -m x")),
-    assistant("2026-11-09T08:10:00Z", tool = tool("SubagentHandback", "t2", [("message",
-      quoteJson("## Fix\n\nThe default is **typed** in `sem`.\n\n- one\n- two\n"))]))])
+    assistant("2026-11-09T08:10:00Z", tool = tool("SubagentHandback", "t2", {"message":
+      %"## Fix\n\nThe default is **typed** in `sem`.\n\n- one\n- two\n"}))])
   writeText(sub & "/agent-a1111111111111111.meta.json",
-            obj([("description", quoteJson"Fix the field default crash"), ("finished", "true")]))
+            $(%{"description": %"Fix the field default crash", "finished": %true}))
   writeJsonl(sub & "/agent-a2222222222222222.jsonl", [
-    obj([("type", quoteJson"user"), ("timestamp", quoteJson"2026-11-09T08:12:00Z"),
-         ("message", obj([("content", quoteJson"Review commit abc")]))]),
+    $(%{"type": %"user", "timestamp": %"2026-11-09T08:12:00Z",
+        "message": %{"content": "Review commit abc"}}),
     assistant("2026-11-09T08:20:00Z", "Verdict: well integrated.")])
   writeText(sub & "/agent-a2222222222222222.meta.json",
-            obj([("description", quoteJson"Review field default typing"), ("finished", "true")]))
+            $(%{"description": %"Review field default typing", "finished": %true}))
 
   # one agent, no subagents: two fixes committed in its own checkout, the first amended
   let solo = root & "/solo/app"

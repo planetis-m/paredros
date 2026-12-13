@@ -3,7 +3,7 @@
 ## permission profile that allows reading only, its system prompt
 ## (companion.md) and the directories it may read. serve.nim runs it.
 
-import std/[syncio, strutils, os, paths, dirs, opt, result]
+import std/[syncio, strutils, os, paths, dirs, opt, result, jsonfmt]
 import state, session, config
 
 const
@@ -18,13 +18,6 @@ const
     ## The companion's tools. With --restricted and -p, everything the
     ## profile's allow list does not name is refused, and the user's and the
     ## project's settings files are ignored.
-
-type
-  # The permission profile as its settings file holds it, for std/json's toJson.
-  Permissions = object
-    allow, deny: seq[string]
-  Settings = object
-    permissions: Permissions
 
 proc setup*(sid, spath: string;
             cfg = none[Config]()): Result[(string, seq[string]), string] =
@@ -82,9 +75,9 @@ proc setup*(sid, spath: string;
       var denied: seq[string] = @[]   # allowed reads with an option that writes
       for e in ReadEscapes: denied.add "Bash(" & e & ")"
       # GAP: written on one line, not indented, and non-ASCII text as it is, not
-      # \u-escaped, because std/json has no pretty printer and no ASCII mode
+      # \u-escaped, because std/jsonfmt has no pretty printer and no ASCII mode
       # (README, Limitations).
-      let settings = quoteJson(Settings(permissions: Permissions(allow: allowed, deny: denied)))
+      let settings = $(%{"permissions": %{"allow": allowed, "deny": denied}})
       # one per session: two servers never share it
       let sfile = briefs & "/companion-settings.json"
       try:

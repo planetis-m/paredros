@@ -2,7 +2,7 @@
 ## drafts, and a decision that holds across a new brief (the ledger side is
 ## in twork, the page in tpages).
 
-import std/[syncio, strutils, os, paths, files, assertions, json, opt, result, tables]
+import std/[syncio, strutils, os, paths, files, assertions, json, jsonfmt, opt, result, tables]
 import fixtures
 import ../paredros/[state, brief, work, drafts]
 
@@ -23,8 +23,7 @@ proc stateOf(sid, spath, id: string): DraftState =
 proc writeCache(sid: string; n: int; inputs: string) =
   ## Item n's cached brief, with these inputs and the summary "s".
   try:
-    writeJson(cachePath(sid, n),
-              "{\"inputs\": " & quoteJson(inputs) & ", \"brief\": {\"summary\": \"s\"}}")
+    writeJson(cachePath(sid, n), $(%{"inputs": %inputs, "brief": %{"summary": "s"}}))
   except:
     quit "cannot write the brief"
 

@@ -15,7 +15,7 @@
 ## is read by work.nim; its types are declared here, where it is sorted and
 ## briefed.
 
-import std/[syncio, strutils, os, paths, dirs, tables, algorithm, json, opt, result, times,
+import std/[syncio, strutils, os, paths, dirs, tables, algorithm, json, jsonfmt, opt, result, times,
             sha1, unicode, parfor]
 import std/crypto/sha2
 import state, session, config, render
@@ -483,9 +483,9 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
         led.items.sort(proc (a, b: LedgerItem): int = cmp(a.id, b.id))
         try:
           # GAP: written on one line, not indented, and non-ASCII text as it is, not
-          # \u-escaped, because std/json has no pretty printer and no ASCII mode
+          # \u-escaped, because std/jsonfmt has no pretty printer and no ASCII mode
           # (README, Limitations).
-          writeJson(ledgerPath(sid), quoteJson(led))
+          writeJson(ledgerPath(sid), $(%led))
         except ErrorCode as e:
           return err[Ledger, string]("cannot write the work items (" & $e & ")")
         result = ok[Ledger, string](led)
@@ -604,8 +604,7 @@ proc cachedJson(c: Cached): string =
   for e in lists[DecisionsMade]:
     b.decisions_made.add MadeRecord(text: e.text, why: e.why, source: e.source)
   # GAP: on one line and non-ASCII text as it is, as the ledger.
-  result = quoteJson(CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model,
-                                  brief: b))
+  result = $(%CachedRecord(inputs: c.inputs, generated: c.generated, model: c.model, brief: b))
 
 proc generate(r: WorkItem; d: Work; model = "opus";
               force = false): Result[(Cached, bool), string] =
