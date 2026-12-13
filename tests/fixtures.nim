@@ -256,7 +256,7 @@ proc setUp*() =
   discard sh(solo, ["git", "add", "."])
   discard sh(solo, ["git", "commit", "-q", "-m", "human: my notes"], "2026-11-09T10:25:00Z")
   writeJsonl(root & "/claude/projects/-solo/" & Solo & ".jsonl", [
-    user("fix the parser on empty input, then the quoteJson escaping", "2026-11-09T10:00:00Z", solo),
+    user("fix the parser on empty input, then the quote escaping", "2026-11-09T10:00:00Z", solo),
     assistant("2026-11-09T10:05:00Z", tool = bash("t1", "git add . && git commit -q -m 'parse: first try'"),
               cwd = solo),
     assistant("2026-11-09T10:07:00Z", "The parser now accepts empty input."),

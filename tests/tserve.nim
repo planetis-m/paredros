@@ -191,7 +191,7 @@ block the_question_carries_the_pages_brief:
   let again = argvOf(log, 1)
   assert again[again.find("--resume") + 1] == "fork-1" and "--fork-session" notin again,
     "later questions continue the fork"
-  r = post("/ask", """{"item": "", "quoteJson": " the default ", "question": ""}""")
+  r = post("/ask", """{"item": "", "quote": " the default ", "question": ""}""")
   assert "work item #? (\"\")" in prompts(log)[2] and "on the index page" in prompts(log)[2]
   assert "They selected this text on the page:\n> the default\n" in prompts(log)[2]
   assert "Their question: What does this mean?" in prompts(log)[2]
