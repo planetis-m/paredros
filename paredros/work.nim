@@ -129,7 +129,7 @@ proc sessionCommits*(transcripts: seq[Transcript]): seq[Commit] =
     var first = wins[0].start
     for w in wins: first = min(first, w.start)
     var live = initHashSet[string]()   # what a ref still reaches
-    let since = "--since=" & $(int(first) - 60)
+    let since = &("--since=", int(first) - 60)
     for sha in git(top, ["rev-list", "--all", since], 60).get("").splitWhitespace: live.incl sha
     var byEnd = wins
     byEnd.sort(proc (a, b: GitCall): int = cmp(a.finish, b.finish))

@@ -2,7 +2,7 @@
 ## brief entry on the page, a single-agent session's page, and page identity
 ## across new material and rewritten briefs.
 
-import std/[syncio, strutils, os, envvars, assertions, json, opt, result, tables]
+import std/[syncio, strutils, os, envvars, assertions, json, jsonfmt, opt, result, tables]
 import fixtures
 import ../paredros/[state, session, config, render, brief, work, pages]
 
@@ -42,13 +42,15 @@ block build_shows_brief_code_and_sources:
   discard fake([("Field defaults that are calls", @["A*", "C*"])])
   discard runBrief(Sid)
   try:
-    writeJson(cachePath(Sid, 1), """{"inputs": "x", "brief": {""" &
-      """"summary": "The default is typed in sem.", "open_decisions": [""" &
-      """{"question": "Allow a call as a field default?", "options": ["yes", "no"], """ &
-      """"recommended": 0, "reason": "Nim 2 allows it.", "source": "fixer 10:01"}], """ &
-      """"spec_conflicts": [], "needs_review": [""" &
-      """{"text": "changed after review", "source": "diff"}], """ &
-      """"bug_risks": [], "decisions_made": []}}""")
+    let none = newSeq[string]()
+    writeJson(cachePath(Sid, 1), $(%{"inputs": %"x", "brief": %{
+      "summary": %"The default is typed in sem.",
+      "open_decisions": %[%{"question": %"Allow a call as a field default?",
+                            "options": %["yes", "no"], "recommended": %0,
+                            "reason": %"Nim 2 allows it.", "source": %"fixer 10:01"}],
+      "spec_conflicts": %none,
+      "needs_review": %[%{"text": "changed after review", "source": "diff"}],
+      "bug_risks": %none, "decisions_made": %none}}))
   except:
     quit "cannot write the brief"
   discard buildInto(Sid, dest)
@@ -69,8 +71,8 @@ block build_shows_brief_code_and_sources:
   assert "<link rel=\"stylesheet\" href=\"paredros.css\">" in page
   assert "<p class=\"src\">From fixer</p>" in page, "no clock times"
   let qid = "q1-" & did   # the answers are one radio group
-  assert "<p class=\"text\" id=\"" & qid & "\">" in page
-  assert "<ul class=\"opts\" role=\"radiogroup\" aria-labelledby=\"" & qid & "\">" in page
+  assert &("<p class=\"text\" id=\"", qid, "\">") in page
+  assert &("<ul class=\"opts\" role=\"radiogroup\" aria-labelledby=\"", qid, "\">") in page
   assert page.split("class=\"opt\" role=\"radio\" aria-checked=\"false\"").len - 1 == 2
   assert """<li class="own" role="radio" aria-checked="false" aria-label="Your own answer" """ &
     "hidden>" in page
@@ -82,7 +84,7 @@ block build_shows_brief_code_and_sources:
   assert "rel=\"prev\"" notin page, "the only item: no neighbours"
   assert "<p class=\"built\">Repo, updated " in index
   for s in Section:   # every section, every time
-    assert "<h2>" & Sections[s].heading & "</h2>" in page
+    assert &("<h2>", Sections[s].heading, "</h2>") in page
   assert """<section id="spec_conflicts" class="s z"><div class="sh"><h2>Contradicts the spec""" &
     """</h2><span class="c">0</span></div></section>""" in page, "empty sections stay, saying so"
   # no config: no spec note, no compare button; the helpers speak of the project's users
@@ -94,8 +96,8 @@ block build_shows_brief_code_and_sources:
   page = readText(buildInto(Sid, dest, some(cfg.get(defaults()))) & "/i1.html")
   assert "No Spec line means the spec says nothing on it." in page
   assert $bubble & "Compare with Nim</button>" in page
-  assert getEnv("HOME") & "/Projects/Nim/bin/nim r --nimcache:" & outDir() & "/scratch/" &
-    Sid.substr(0, 7) & "/cache" in page
+  assert &(getEnv("HOME"), "/Projects/Nim/bin/nim r --nimcache:", outDir(), "/scratch/",
+           Sid.substr(0, 7), "/cache") in page
   assert "would mean for people writing Nimony code" in page
 
 block lanes:
@@ -105,13 +107,13 @@ block lanes:
   assert lane(parsed("""{"bug_risks": [{}]}""")) == "clear"
 
 block briefs_and_pages_hold_every_entry:
-  var risks, qs: seq[string] = @[]
-  for i in 0 ..< 5: risks.add "{\"text\": \"risk " & $i & "\", \"source\": \"the diff\"}"
+  var risks, qs: seq[Json] = @[]
+  for i in 0 ..< 5: risks.add %{"text": &("risk ", i), "source": "the diff"}
   for i in 0 ..< 4:
-    qs.add """{"question": "Q""" & $i & """?", "options": ["yes", "no"], "recommended": -1, """ &
-      """"reason": "Wait.", "spec": "", "source": "s"}"""
-  let b = parsed("""{"summary": "s", "open_decisions": [""" & qs.join(", ") &
-                 """], "bug_risks": [""" & risks.join(", ") & """], "more": {"bug_risks": 2}}""")
+    qs.add %{"question": %(&("Q", i, "?")), "options": %["yes", "no"], "recommended": %(-1),
+             "reason": %"Wait.", "spec": %"", "source": %"s"}
+  let b = parsed($(%{"summary": %"s", "open_decisions": %qs, "bug_risks": %risks,
+                     "more": %{"bug_risks": 2}}))
   assert b.lists[BugRisks].len == 5 and b.lists[OpenDecisions].len == 4, "no cap"
   let noBrief = WorkItem(n: 63, title: "T")
   let r = WorkItem(n: 63, title: "T", cached: some(Cached(brief: b)))
@@ -139,7 +141,7 @@ block single_agent_session:   # its page
   var n = 0
   for it in collectNow(Solo).items:
     if it.title == "Parser accepts empty input": n = it.n
-  assert fileExists(buildInto(Solo, tmp() & "/solo-out") & "/i" & $n & ".html")
+  assert fileExists(&(buildInto(Solo, tmp() & "/solo-out"), "/i", n, ".html"))
 
 block page_identity_survives_new_material_and_rewritten_briefs:
   # item 1 keeps its number and its decision's id
@@ -156,7 +158,7 @@ block page_identity_survives_new_material_and_rewritten_briefs:
   discard runBrief(Solo, force = true)
   let page = readText(buildInto(Solo, tmp() & "/id-out") & "/i1.html")
   writeText(spath, before)
-  assert "data-item=\"1\" data-did=\"" & did & "\"" in page
+  assert &("data-item=\"1\" data-did=\"", did, "\"") in page
 
 block build_deletes_only_pages_of_items_that_are_gone:
   # pages.build: a page of an item no longer in the ledger goes; other files stay

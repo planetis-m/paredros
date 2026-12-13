@@ -45,10 +45,10 @@ proc main() =
     dir = log & "/0"
     while mkdir(toCString(dir), 0o755) != 0:   # mkdir is atomic: one call per n
       inc n
-      dir = log & "/" & $n
+      dir = &(log, "/", n)
     try:
-      writeFile(log & "/" & $n & "/argv", $(%argv))
-      writeFile(log & "/" & $n & "/prompt", prompt)
+      writeFile(&(log, "/", n, "/argv"), $(%argv))
+      writeFile(&(log, "/", n, "/prompt"), prompt)
     except:
       quit "fake claude: cannot write the log"
   var raw, answer = ""

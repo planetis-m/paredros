@@ -34,13 +34,13 @@ proc pageWords(b: Brief): string =
   var lines = @[b.summary]
   for s in Section:
     let list = b.lists[s]
-    if list.len > 0: lines.add "\n" & Sections[s].heading & ":"
+    if list.len > 0: lines.add &("\n", Sections[s].heading, ":")
     for i, e in list:
-      lines.add $(i + 1) & ". " & (if e.question.len > 0: e.question else: e.text)
+      lines.add &(i + 1, ". ", (if e.question.len > 0: e.question else: e.text))
       if e.options.len > 0: lines.add "   Options: " & e.options.join("; ")
       if e.recommended >= 0 and e.recommended < e.options.len:   # as the page marks it
-        lines.add "   Suggested: " & e.options[e.recommended] &
-                  (if e.reason.len > 0: " (" & e.reason & ")" else: "")
+        lines.add &("   Suggested: ", e.options[e.recommended],
+                    (if e.reason.len > 0: &(" (", e.reason, ")") else: ""))
       if e.spec.len > 0: lines.add "   Spec: " & e.spec
       if e.source.len > 0: lines.add "   From: " & e.source
   result = lines.join("\n")
@@ -74,7 +74,7 @@ proc refused*(denials: JsonNode): seq[string] =
             of "to": to = x.getStr
             else: discard
       let what = if command.len > 0: command elif file.len > 0: file else: to
-      let line = runeSubStr(strutils.strip(tool & ": " & what, chars = {':', ' '}), 0, 300)
+      let line = runeSubStr(strutils.strip(&(tool, ": ", what), chars = {':', ' '}), 0, 300)
       if line notin result: result.add line
 
 # ----------------------------------------------------------------- companion
@@ -105,7 +105,7 @@ proc askNow(s: Server; prompt: string; timeout: int): Result[(string, seq[string
     try:
       resume = @["--resume", s.sid, "--fork-session", "--session-id", newCompanionId()]
     except ErrorCode as e:
-      failure = "cannot record the companion's session id (" & $e & ")"
+      failure = &("cannot record the companion's session id (", e, ")")
   if failure.len > 0:
     result = err[(string, seq[string]), string](failure)
   else:
@@ -220,7 +220,7 @@ proc failed(why: string): Reply =
 
 proc refusal(s: Server; c: HttpConnection): Opt[Reply] =
   ## Why the request is refused before it is looked at; none when it may go on.
-  let ours = ["127.0.0.1:" & $s.port, "localhost:" & $s.port]
+  let ours = [&("127.0.0.1:", s.port), &("localhost:", s.port)]
   let origin = c.requestHeader("Origin")
   result = none[Reply]()
   if c.meth != tag(mGet) and c.meth != tag(mHead) and c.meth != tag(mPost):
@@ -265,7 +265,7 @@ proc page(s: Server; c: HttpConnection): Result[Reply, string] =
     # <script src> passes the Host check, but its browser says cross-site
     # (no header at all: an old browser, or curl)
     let site = c.requestHeader("Sec-Fetch-Site")
-    let js = "window.PAREDROS={token:" & $(%s.token) & "};"
+    let js = &("window.PAREDROS={token:", %s.token, "};")
     result = if c.countRequestHeader("Sec-Fetch-Site") > 0 and site notin ["same-origin", "none"]:
                ok[Reply, string](bare(403))
              else:

@@ -44,24 +44,24 @@ proc setup*(sid, spath: string;
         createDir(path(briefs))
         createDir(path(scratch))
       except ErrorCode as e:
-        return err[(string, seq[string]), string]("cannot make the companion's directories (" &
-                                                  $e & ")")
+        return err[(string, seq[string]), string](&("cannot make the companion's directories (",
+                                                    e, ")"))
       var allow: seq[string] = @[]   # the compare action's commands
       var compare = ""
       if c.compare.isSome:
         let cmp = c.compare.get(Compare())
         for a in cmp.allow: allow.add expand(a, scratch)
-        compare = "\n" & cmp.label & ", when the human asks for it or a fact needs it:\n" &
-                  expand(cmp.prompt, scratch) & "\n"
+        compare = &("\n", cmp.label, ", when the human asks for it or a fact needs it:\n",
+                    expand(cmp.prompt, scratch), "\n")
         for a in allow:
-          compare.add "You may run `" & a & " ...`, with files in " & scratch & " only.\n"
+          compare.add &("You may run `", a, " ...`, with files in ", scratch, " only.\n")
       let prompt = companionPrompt.multiReplace({"{session}": sid,
         "{transcripts}": parentDir(spath), "{briefs}": briefs, "{scratch}": scratch,
         "{compare}": compare,
-        "{spec}": if c.spec.len > 0: "the spec (" & c.spec & ")" else: "the project's docs"})
+        "{spec}": if c.spec.len > 0: &("the spec (", c.spec, ")") else: "the project's docs"})
       # `//` marks an absolute path in a permission rule; a single `/` is relative
       # to the settings file, so `Edit(/abs/...)` never matched
-      var allowed = @["Read", "Grep", "Glob", "Edit(/" & scratch & "/**)"]
+      var allowed = @["Read", "Grep", "Glob", &("Edit(/", scratch, "/**)")]
       var bash: seq[string] = @[]
       for g in GitReads: bash.add "git --no-optional-locks " & g
       # reads that take no lock, so the plain form is allowed too; `git status`
@@ -71,9 +71,9 @@ proc setup*(sid, spath: string;
         if g != "status": bash.add "git " & g
       for s in ShellReads: bash.add s
       for a in allow: bash.add a
-      for b in bash: allowed.add "Bash(" & b & ":*)"
+      for b in bash: allowed.add &("Bash(", b, ":*)")
       var denied: seq[string] = @[]   # allowed reads with an option that writes
-      for e in ReadEscapes: denied.add "Bash(" & e & ")"
+      for e in ReadEscapes: denied.add &("Bash(", e, ")")
       # GAP: written on one line, not indented, and non-ASCII text as it is, not
       # \u-escaped, because std/jsonfmt has no pretty printer and no ASCII mode
       # (README, Limitations).
@@ -83,8 +83,8 @@ proc setup*(sid, spath: string;
       try:
         writeFile(sfile, settings)
       except ErrorCode as e:
-        return err[(string, seq[string]), string]("cannot write the companion's settings (" & $e &
-                                                  ")")
+        return err[(string, seq[string]), string](&("cannot write the companion's settings (",
+                                                    e, ")"))
       var dirs = @[parentDir(spath), briefs, scratch]
       for line in git(cwd, ["worktree", "list", "--porcelain"]).get("").splitLines:
         let wt = line.substr(len("worktree "))

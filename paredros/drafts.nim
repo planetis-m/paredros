@@ -66,12 +66,12 @@ proc readDraft(sid, p: string): Result[Draft, string] =
     except:
       discard   # tree.errorMsg says why
   if tree.hasError:
-    result = err[Draft, string]("cannot read " & p & ": " & tree.errorMsg)
+    result = err[Draft, string](&("cannot read ", p, ": ", tree.errorMsg))
   else:
-    let tag = toHex(sha256(sid & "/" & id)).substr(0, 5).toLowerAscii
+    let tag = toHex(sha256(&(sid, "/", id))).substr(0, 5).toLowerAscii
     result = ok[Draft, string](Draft(
       id: id, item: rec.item, did: rec.did, question: rec.question, option: rec.option,
-      code: rec.code, brief: rec.brief, decision: $rec.item & ":" & rec.did,
+      code: rec.code, brief: rec.brief, decision: &(rec.item, ":", rec.did),
       tag: tag, text: &(rec.question, "\nMy decision: ", rec.option, ". (", tag,
                         ", approved by me)")))
 
@@ -98,7 +98,7 @@ proc deliveredAt(dr: Draft; recs: seq[Rec]): Opt[string] =
   ## When the human pasted the draft into the session: the time of the first
   ## message they typed that holds "(<tag>,"; none if they did not.
   # A message with no time counts as not delivered.
-  let tag = "(" & dr.tag & ","
+  let tag = &("(", dr.tag, ",")
   for r in recs:
     if isHuman(r) and tag in textOf(r) and r.timestamp.len > 0: return some(r.timestamp)
   result = none[string]()
@@ -120,14 +120,14 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
     try:
       createDir(path(d))
     except ErrorCode as e:
-      return err[Draft, string]("cannot make the drafts directory (" & $e & ")")
+      return err[Draft, string](&("cannot make the drafts directory (", e, ")"))
     let all = allDrafts(sid)
     if all.isErr:
       result = err[Draft, string](all.error(""))
     else:
       var mine = ""   # the decision's last draft not yet sent: saving again rewrites it
       for x in all.get(@[]):
-        if x.decision == $item & ":" & did and deliveredAt(x, recs).isNone: mine = x.id
+        if x.decision == &(item, ":", did) and deliveredAt(x, recs).isNone: mine = x.id
       # a number is never reused, not even after Discard: withdrawn drafts keep theirs
       var used = 0
       try:
@@ -135,9 +135,9 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
           let name = extractFilename($p)
           if '.' in name: used = max(used, number(name.changeFileExt("")))
       except ErrorCode as e:
-        return err[Draft, string]("cannot list the drafts (" & $e & ")")
-      let name = if mine.len > 0: mine else: "d" & $(used + 1)
-      let p = d & "/" & name & ".json"
+        return err[Draft, string](&("cannot list the drafts (", e, ")"))
+      let name = if mine.len > 0: mine else: &("d", used + 1)
+      let p = &(d, "/", name, ".json")
       # GAP: written on one line, not indented, because std/jsonfmt has no
       # pretty printer (README, Limitations).
       let record = $(%DraftRecord(
@@ -146,7 +146,7 @@ proc decide*(sid, spath: string; item: int; did, question, option: string; code 
       try:
         writeAtomic(p, record)
       except ErrorCode as e:
-        return err[Draft, string]("cannot write the draft (" & $e & ")")
+        return err[Draft, string](&("cannot write the draft (", e, ")"))
       result = readDraft(sid, p)
 
 proc withdraw*(sid, spath, name: string): Result[bool, string] =
@@ -158,7 +158,7 @@ proc withdraw*(sid, spath, name: string): Result[bool, string] =
   if number(name) < 0:
     result = err[bool, string]("bad draft id")
   else:
-    let p = state("directions", sid) & "/" & name
+    let p = &(state("directions", sid), "/", name)
     if fileExists(p & ".json"):
       let dr = readDraft(sid, p & ".json")
       if dr.isErr:
@@ -170,7 +170,7 @@ proc withdraw*(sid, spath, name: string): Result[bool, string] =
           moveFile(path(p & ".json"), path(p & ".withdrawn"))
           result = ok[bool, string](true)
         except ErrorCode as e:
-          result = err[bool, string]("cannot withdraw the draft (" & $e & ")")
+          result = err[bool, string](&("cannot withdraw the draft (", e, ")"))
 
 # ------------------------------------------------------------------- checks
 

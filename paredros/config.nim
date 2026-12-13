@@ -33,7 +33,7 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
     # ..."), because that is the only message std/json gives (README, Limitations).
     var raw = parseFile(p)
     if raw.hasError:
-      result = err[Config, string]("cannot read " & p & ": " & raw.errorMsg)
+      result = err[Config, string](&("cannot read ", p, ": ", raw.errorMsg))
     else:
       let top = raw.root
       var cmp = top    # the compare object; top itself until one is found
@@ -55,7 +55,7 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
             if k notin ["label", "prompt", "allow"]: bad.add k
         if bad.len > 0:
           bad.sort()
-          result = err[Config, string]("unknown key '" & bad[0] & "' in " & p)
+          result = err[Config, string](&("unknown key '", bad[0], "' in ", p))
         else:
           var cfg = defaults()
           for k, v in pairs(top):
@@ -76,7 +76,7 @@ proc load*(cwd: string; path = ""): Result[Config, string] =
                   for x in items(v): c.allow.add x.getStr
               else: discard
             if c.label.len == 0 or c.prompt.len == 0:
-              result = err[Config, string]("compare in " & p & " needs a label and a prompt")
+              result = err[Config, string](&("compare in ", p, " needs a label and a prompt"))
             else:
               cfg.compare = some(c)
               result = ok[Config, string](cfg)

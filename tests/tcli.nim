@@ -27,7 +27,7 @@ block the_script_passes_its_config_on:
     if "people writing Nimony code" in p: told = true
   assert told, "the config's users in the prompt"
   assert r.output == "#1: new item: T\n#1: written\n", "what it did: " & r.output
-  assert dirExists(tmp() & "/script-state/paredros/briefs/" & Solo.substr(0, 7)),
+  assert dirExists(&(tmp(), "/script-state/paredros/briefs/", Solo.substr(0, 7))),
     "the state it was given"
   try: putEnv("XDG_DATA_HOME", tmp() & "/state") except: quit "cannot set the environment"
 
@@ -47,11 +47,11 @@ block parallel_briefs_run_across_jobs:
 block errors_end_paredros_with_their_message:
   var r = paredros(["--session=nomatch", "brief"])
   assert r.code == 1 and r.errors == "paredros: no session matches 'nomatch'\n", r.errors
-  r = paredros(["--session=" & Sid.substr(0, 7), "--config=" & tmp() & "/missing.json", "serve"])
-  assert r.code == 1 and r.errors == "paredros: no config file " & tmp() & "/missing.json\n",
+  r = paredros(["--session=" & Sid.substr(0, 7), &("--config=", tmp(), "/missing.json"), "serve"])
+  assert r.code == 1 and r.errors == &("paredros: no config file ", tmp(), "/missing.json\n"),
     r.errors
   writeText(tmp() & "/bad.json", "{\"spek\": \"x\"}")
-  r = paredros(["--session=" & Sid.substr(0, 7), "--config=" & tmp() & "/bad.json", "brief"])
+  r = paredros(["--session=" & Sid.substr(0, 7), &("--config=", tmp(), "/bad.json"), "brief"])
   assert r.code == 1 and r.errors.startsWith("paredros: unknown key 'spek'"), r.errors
   r = paredros(["--session=" & Sid.substr(0, 7), "brief", "x"])
   assert r.code == 1 and r.errors == "paredros: invalid value for N: x\n", r.errors

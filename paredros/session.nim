@@ -185,7 +185,7 @@ proc pickSession*(spec: string): Result[Session, string] =
       hits.add s
   if spec.len == 0 and hits.len == 0: hits = all
   result = if hits.len > 0: ok[Session, string](hits[0])
-           elif spec.len > 0: err[Session, string]("no session matches '" & spec & "'")
+           elif spec.len > 0: err[Session, string](&("no session matches '", spec, "'"))
            else: err[Session, string]("no Claude Code session found")
 
 type Agent* = object
@@ -268,9 +268,9 @@ proc run*(cmd: openArray[string]; timeout: int; input = ""; cwd = ""): Result[Co
       try: p.kill() except: discard   # already gone: nothing to kill
     p.close()
   except ErrorCode as e:
-    return err[Completed, string]("cannot run " & cmd[0] & " (" & $e & ")")
+    return err[Completed, string](&("cannot run ", cmd[0], " (", e, ")"))
   if timedOut:
-    result = err[Completed, string](cmd[0] & " timed out after " & $timeout & " s")
+    result = err[Completed, string](&(cmd[0], " timed out after ", timeout, " s"))
   else:
     result = ok[Completed, string](ran)
 

@@ -268,7 +268,7 @@ proc claudeError*(ran: Completed): string =
   var answer = parseJson(ran.output)
   let why = if not answer.hasError and answer{"is_error"}.getBool: answer{"result"}.getStr
             else: unicode.strip(ran.errors)
-  result = "claude exited " & $ran.code & ": " & runeSubStr(why, 0, 300)
+  result = &("claude exited ", ran.code, ": ", runeSubStr(why, 0, 300))
 
 proc askModel*(prompt, cwd, model, schema: string; timeout = 900): Result[JsonNode, string] =
   ## One read-only `claude -p` run; its answer, the object in the given JSON
@@ -297,7 +297,7 @@ proc askModel*(prompt, cwd, model, schema: string; timeout = 900): Result[JsonNo
         else:
           let subtype = answer{"subtype"}.getStr
           result = err[JsonNode, string]("the answer is not in the schema" &
-            (if subtype.len > 0 and subtype != "success": " (" & subtype & ")" else: ""))
+            (if subtype.len > 0 and subtype != "success": &(" (", subtype, ")") else: ""))
 
 proc short*(text: string; n = 90): string =
   ## The text on one line, its white space collapsed, cut to n characters
@@ -351,8 +351,8 @@ proc loadLedger*(sid: string): Result[Ledger, string] =
       except:
         discard   # tree.errorMsg says why
     if tree.hasError:
-      result = err[Ledger, string]("cannot read the work items (" & tree.errorMsg &
-                                   "); it is left as it is")
+      result = err[Ledger, string](&("cannot read the work items (", tree.errorMsg,
+                                     "); it is left as it is"))
     else:
       result = ok[Ledger, string](led)
 
@@ -395,7 +395,7 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     for t in src.turns:
       let fp = fingerprint(t.key, t.texts)
       if led.seen.getOrDefault(t.key, -1) != fp:
-        handle[t.key] = "T" & $(offers.len + 1)
+        handle[t.key] = &("T", offers.len + 1)
         let said = if t.texts.len > 0: clip(t.texts[^1]) else: "(nothing yet)"
         offers.add Offer(key: t.key, fingerprint: fp,
                          line: &(handle.getOrDefault(t.key, ""), " the human: \"", clip(t.human),
@@ -404,7 +404,7 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     for a in src.agents:
       if led.seen.getOrDefault(a.key, -1) != 0:
         inc count
-        handle[a.key] = "A" & $count
+        handle[a.key] = &("A", count)
         let report = clip(a.report)
         offers.add Offer(key: a.key, fingerprint: 0,
                          line: &(handle.getOrDefault(a.key, ""), " agent \"", a.agent.description,
@@ -414,10 +414,10 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
     for c in src.commits:
       if led.seen.getOrDefault(c.key, -1) != 0:
         inc count
-        handle[c.key] = "C" & $count
+        handle[c.key] = &("C", count)
         let agent = c.agent.get("")
         let by = if agent in handle: " by " & handle.getOrDefault(agent, "")
-                 elif agent in where: " by the agent in item " & $where.getOrDefault(agent, 0)
+                 elif agent in where: &(" by the agent in item ", where.getOrDefault(agent, 0))
                  else: ""
         offers.add Offer(key: c.key, fingerprint: 0,
                          line: &(handle.getOrDefault(c.key, ""), " commit", by, " in ", c.repo,
@@ -427,10 +427,10 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
       var lines: seq[string] = @[]
       for x in offers:
         var line = x.line
-        if x.key in where: line.add " (already in item " & $where.getOrDefault(x.key, 0) & ")"
+        if x.key in where: line.add &(" (already in item ", where.getOrDefault(x.key, 0), ")")
         lines.add line
       var titles: seq[string] = @[]
-      for it in led.items: titles.add $it.id & ". " & it.title
+      for it in led.items: titles.add &(it.id, ". ", it.title)
       let existing = "Existing items:\n" & (if titles.len > 0: titles.join("\n") else: "(none)")
       let asked = askModel(&(Split, existing, "\n\nMaterial:\n", lines.join("\n"), "\n"),
                            src.cwd, model, SplitSchema)
@@ -487,7 +487,7 @@ proc split*(sid: string; src: Sources; model = "opus"): Result[Ledger, string] =
           # (README, Limitations).
           writeJson(ledgerPath(sid), $(%led))
         except ErrorCode as e:
-          return err[Ledger, string]("cannot write the work items (" & $e & ")")
+          return err[Ledger, string](&("cannot write the work items (", e, ")"))
         result = ok[Ledger, string](led)
 
 # -------------------------------------------------------------------- briefs
@@ -499,20 +499,20 @@ proc gather(r: WorkItem; diffLimit = 60_000; turnLimit = 8000): string =
   if sz.len > 0: parts.add "# Size (lines added and removed, test files apart)\n" & sz
   for i in max(r.turns.len - 5, 0) ..< r.turns.len:
     let t = r.turns[i]
-    parts.add "# The human (" & runeSubStr(t.time, 0, 16) & ")\n" & runeSubStr(t.human, 0, 3000) &
-      "\n\n# The session, in reply\n" & runeSubStr(t.texts.join("\n\n"), -turnLimit)
+    parts.add &("# The human (", runeSubStr(t.time, 0, 16), ")\n", runeSubStr(t.human, 0, 3000),
+                "\n\n# The session, in reply\n", runeSubStr(t.texts.join("\n\n"), -turnLimit))
   var agents = r.agents
   agents.sort(proc (a, b: Worker): int = cmp(a.agent.start, b.agent.start))
   for a in agents:
     if a.report.len > 0:
-      parts.add "# Agent: " & a.agent.description & " (" & runeSubStr(a.agent.start, 0, 16) &
-        ")\n" & a.report
+      parts.add &("# Agent: ", a.agent.description, " (", runeSubStr(a.agent.start, 0, 16), ")\n",
+                  a.report)
   let diff = r.code.diff
   if diff.len > 0:
     let cut = if runeLen(diff) > diffLimit:
-                "\n(cut at " & $diffLimit & " characters; read the files for the rest)"
+                &("\n(cut at ", diffLimit, " characters; read the files for the rest)")
               else: ""
-    parts.add "# The current code\n```diff\n" & runeSubStr(diff, 0, diffLimit) & "\n```" & cut
+    parts.add &("# The current code\n```diff\n", runeSubStr(diff, 0, diffLimit), "\n```", cut)
   if r.code.earlier.len > 0:
     var lines: seq[string] = @[]
     for c in r.code.earlier: lines.add "- " & c.subject
@@ -521,7 +521,7 @@ proc gather(r: WorkItem; diffLimit = 60_000; turnLimit = 8000): string =
 
 proc cachePath*(sid: string; n: int): string {.inline.} =
   ## The cache file of item n's brief.
-  state("briefs", sid) & "/i" & $n & ".json"
+  &(state("briefs", sid), "/i", n, ".json")
 
 type
   # A brief as the model writes it and its cache file holds it, for std/json's
@@ -629,7 +629,7 @@ proc generate(r: WorkItem; d: Work; model = "opus";
         try:
           writeJson(cachePath(d.session, r.n), cachedJson(brief))
         except ErrorCode as e:
-          return err[(Cached, bool), string]("cannot write the brief (" & $e & ")")
+          return err[(Cached, bool), string](&("cannot write the brief (", e, ")"))
         result = ok[(Cached, bool), string]((brief, true))
 
 proc generateOne(r: WorkItem; d: Work; model: string; force: bool): (int, string) =

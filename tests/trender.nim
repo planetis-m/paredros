@@ -56,7 +56,7 @@ block markdown_subset:
   for (src, want) in Markdown:
     let got = $markdown(src)
     # a table cell case names only the cells
-    assert (if want.startsWith("<td>"): want in got else: got == want), src & " -> " & got
+    assert (if want.startsWith("<td>"): want in got else: got == want), &(src, " -> ", got)
 
 block text_is_escaped_unless_it_is_markup:
   let p = tag("p", [attr("title", "\"x\""), attr("hidden", true), attr("id", none[string]())],
@@ -131,14 +131,14 @@ block diff_names_files_and_says_what_has_no_lines:
   ]
   for (text, path, note) in cases:
     let d = diffed(text)
-    assert d.paths == @[path], path & ": " & d.paths.join(", ")
-    if note.len > 0: assert note in d.rows[0], path & ": " & d.rows[0]
+    assert d.paths == @[path], &(path, ": ", d.paths.join(", "))
+    if note.len > 0: assert note in d.rows[0], &(path, ": ", d.rows[0])
 
 block a_large_diff_names_what_it_does_not_show:
   var big = ""
   for i in 0 ..< 5:
-    big.add "diff --git a/f" & $i & " b/f" & $i & "\n--- a/f" & $i & "\n+++ b/f" & $i &
-      "\n@@ -1 +1 @@\n-" & 'x'.repeat(50) & "\n+" & 'y'.repeat(50) & "\n"
+    big.add &("diff --git a/f", i, " b/f", i, "\n--- a/f", i, "\n+++ b/f", i,
+              "\n@@ -1 +1 @@\n-", 'x'.repeat(50), "\n+", 'y'.repeat(50), "\n")
   let d = diffed(big, limit = 300)
   assert d.n == 5 and d.paths == @["f0", "f1"], "whole files, never cut inside one"
   assert "3 more files not shown" in d.html, "the rest are counted"

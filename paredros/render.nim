@@ -94,12 +94,12 @@ proc tag*(name: string; attrs: openArray[Attr] = []; children: varargs[Html, toH
   for a in attrs:
     case a.kind
     of akBare: s.add " " & a.name
-    of akValued: s.add " " & a.name & "=\"" & esc(a.value) & "\""
+    of akValued: s.add &(" ", a.name, "=\"", esc(a.value), "\"")
     of akOmit: discard
   s.add ">"
   if name notin Void:
     for c in children: s.add string(c)
-    s.add "</" & name & ">"
+    s.add &("</", name, ">")
   result = Html(s)
 
 proc join*(parts: openArray[Html]; sep = ""): Html =
@@ -221,7 +221,7 @@ proc inline*(text: string): Html =
         used = url.len
     case piece
     of Some(h):
-      output.add SlotOpen & $slots.len & SlotClose
+      output.add &(SlotOpen, slots.len, SlotClose)
       slots.add h
     of None:
       output.add text.substr(i, i + used - 1)
@@ -282,7 +282,7 @@ proc closing(fence: string): Regex =
   ## characters or more, and nothing else.
   result = default(Regex)
   var err = ""   # none: a fence is backticks or tildes, never a bad pattern
-  discard tryRe("[ ]{0,3}" & fence & fence[0] & "*[ \\t]*", result, err)
+  discard tryRe(&("[ ]{0,3}", fence, fence[0], "*[ \\t]*"), result, err)
 
 proc cells(line: string): seq[string] =
   ## A table row's cells: split at `|`, but not inside a code span or after a
@@ -409,7 +409,7 @@ proc blocks(lines: seq[string]; tight = false): seq[Html] =
                      tag("code", [], body.join("\n")))
     elif fullMatch(line, headingLine, caps):
       let level = min(capture(line, caps, 0).len + 1, 6)
-      result.add tag("h" & $level, [], inline(headingText(capture(line, caps, 1))))
+      result.add tag(&("h", level), [], inline(headingText(capture(line, caps, 1))))
       inc i
     elif fullMatch(line, ruleLine):
       result.add tag("hr")
@@ -519,7 +519,7 @@ proc modeNote(old, new: string): string =
   if old.substr(0, old.len - 4) == new.substr(0, new.len - 4) and exec(old) != exec(new):
     result = if exec(new) != 0: "Now executable" else: "No longer executable"
   else:
-    result = "Mode " & old & " → " & new
+    result = &("Mode ", old, " → ", new)
 
 proc noteRow(text: Html): Html =
   ## A row with a note (a hunk's title, a rename) in its last cell.
@@ -621,16 +621,16 @@ proc diff*(text: string; limit = 600_000): (Html, int) =
       for n in x.notes: notes.add noteRow(toHtml(n))
       folds.add tag("details", [attr("class", "file")],
                     tag("summary", [], chev, tag("span", [attr("class", "path")], x.path),
-                        tag("span", [attr("class", "stat")], tag("ins", [], "+" & $x.added), " ",
-                            tag("del", [], "−" & $x.removed))),
+                        tag("span", [attr("class", "stat")], tag("ins", [], &("+", x.added)), " ",
+                            tag("del", [], &("−", x.removed)))),
                     tag("div", [attr("class", "scroll")],
                         tag("table", [attr("class", "diff")], notes, x.rows)))
     else:
       inc hidden
   if hidden > 0:
-    folds.add tag("p", [attr("class", "nocode")], $hidden & " more " &
-                  (if hidden == 1: "file" else: "files") &
-                  " not shown: the change is too large to show here.")
+    folds.add tag("p", [attr("class", "nocode")],
+                  &(hidden, " more ", (if hidden == 1: "file" else: "files"),
+                    " not shown: the change is too large to show here."))
   result = (join(folds, "\n"), files.len)
 
 proc isTest(path: string): bool =
@@ -653,5 +653,5 @@ proc size*(text: string): string =
     removed[t] += f.removed
   var parts: seq[string] = @[]
   for t, name in ["", "tests "]:
-    if files[t] > 0: parts.add name & "+" & $added[t] & " −" & $removed[t]
+    if files[t] > 0: parts.add &(name, "+", added[t], " −", removed[t])
   result = parts.join(", ")

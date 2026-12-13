@@ -30,7 +30,7 @@ block the_coordinator_session:
   let ags = agents(spath)
   assert ags.len == 2, "two agents"
   assert ags[0].id == "a1111111111111111" and ags[0].description == "Fix the field default crash"
-  assert ags[0].prompt == "Fix it in " & tmp() & "/wt/f7/repo", "the task"
+  assert ags[0].prompt == &("Fix it in ", tmp(), "/wt/f7/repo"), "the task"
   assert finalReport(ags[0].recs).get("").startsWith("## Fix"), "the handback"
   assert finalReport(ags[1].recs).get("") == "Verdict: well integrated.", "the last text"
   let w = gitWrites(ags[0].recs)
@@ -51,7 +51,7 @@ block the_solo_session:
 block companion_forks_are_never_picked:
   let sid = try: newCompanionId() except: ""
   assert sid.len == 36 and sid[14] == '4', "a version 4 uuid"
-  writeText(projectsDir() & "/-proj/" & sid & ".jsonl", readText(spathOf(Sid)))
+  writeText(&(projectsDir(), "/-proj/", sid, ".jsonl"), readText(spathOf(Sid)))
   assert sid in companionIds(), "recorded"
   assert pickSession(sid.substr(0, 7)).isErr, "a fork is not a session"
 

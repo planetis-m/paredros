@@ -27,11 +27,11 @@ proc runBrief(sid, spath: string; cfg: Config; numbers: seq[int]; model: string;
   case split(sid, src, model)
   of Ok(led):
     for it in led.items:
-      if it.id notin before: echo "#" & $it.id & ": new item: " & it.title
+      if it.id notin before: echo &("#", it.id, ": new item: ", it.title)
   of Err(e): fail(e)
   case collect(spath, cfg, src)
   of Ok(d):
-    for (n, how) in generateAll(d, numbers, model, force, jobs): echo "#" & $n & ": " & how
+    for (n, how) in generateAll(d, numbers, model, force, jobs): echo &("#", n, ": ", how)
   of Err(e): fail(e)
 
 proc runServe(sid, spath: string; cfg: Config; port: int; model: string) =
@@ -44,7 +44,7 @@ proc number(option, value: string; default: int): int =
   ## An integer option or argument; "" is its default. Any other value is an
   ## error result.
   if value.len == 0: default
-  else: (try: parseInt(value) except: fail("invalid value for " & option & ": " & value))
+  else: (try: parseInt(value) except: fail(&("invalid value for ", option, ": ", value)))
 
 proc main() =
   ## Reads the command line, picks the session and its config, runs the command.

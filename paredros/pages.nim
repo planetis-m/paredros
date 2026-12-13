@@ -67,7 +67,7 @@ proc page*(title: string; body: Html; wide = false; item = none[int]();
 
 proc plural(n: int; word: string): string =
   ## "1 file", "2 files".
-  $n & " " & word & (if n != 1: "s" else: "")
+  &(n, " ", word, (if n != 1: "s" else: ""))
 
 # ------------------------------------------------------------------ sources
 
@@ -150,7 +150,7 @@ proc decisionHtml(e: Entry; item: Opt[int]; reference: string; cfg: Config;
   let suggested = k >= 0 and k < e.options.len
   let did = decisionId(e.question)
   let n = if item.isSome: $item.get(0) else: ""
-  let qid = "q" & n & "-" & did
+  let qid = &("q", n, "-", did)
   var opts: seq[Html] = @[]
   for i, o in e.options:
     let mark = suggested and i == k
@@ -243,7 +243,7 @@ proc itemPage(r: WorkItem; d: Work; prev, next: Opt[int];
                        attr("title", &("#", nxt, " ", t.replace("`", ""), " (Alt+Right)"))],
                  tag("span", [attr("class", "et")], tag("span", [attr("class", "k")], "Next item"),
                      tag("span", [attr("class", "t")],
-                         tag("span", [attr("class", "no")], "#" & $nxt), inline(t))),
+                         tag("span", [attr("class", "no")], &("#", nxt)), inline(t))),
                  fwd)
   else:
     finish = tag("a", [attr("href", "index.html")],
@@ -260,16 +260,16 @@ proc itemPage(r: WorkItem; d: Work; prev, next: Opt[int];
                   tag("p", [attr("class", "summary")],
                       inline(r.cached.get(Cached()).brief.summary))
                 else: tag("p", [attr("class", "summary nobrief")], "No brief yet. Run ",
-                          tag("code", [], "paredros brief " & $r.n), ".")
+                          tag("code", [], &("paredros brief ", r.n)), ".")
   let body = join([tag("nav", [attr("class", "top"), attr("aria-label", "Items")],
                        tag("a", [attr("href", "index.html")], back, "All items")),
                    tag("header", [attr("class", "head")],
                        tag("div", [attr("class", "n")],
-                           "Item #" & $r.n & (if sz.len > 0: " · " & sz else: "")),
+                           &("Item #", r.n, (if sz.len > 0: " · " & sz else: ""))),
                        tag("h1", [], inline(r.title)), summary, acts),
                    join(sections), code,
                    tag("nav", [attr("class", "end"), attr("aria-label", "Next item")], finish)])
-  result = page("#" & $r.n & " " & r.title, body, item = some(r.n), head = join(rels))
+  result = page(&("#", r.n, " ", r.title), body, item = some(r.n), head = join(rels))
 
 # --------------------------------------------------------------------- index
 
@@ -292,8 +292,8 @@ proc card*(r: WorkItem; lane: string): Html =
             elif lane == "decide":
               plural(r.cached.get(Cached()).brief.lists[OpenDecisions].len, "decision")
             else: ""
-  result = tag("li", [], tag("a", [attr("class", "card"), attr("href", "i" & $r.n & ".html")],
-                             tag("span", [attr("class", "no")], "#" & $r.n),
+  result = tag("li", [], tag("a", [attr("class", "card"), attr("href", &("i", r.n, ".html"))],
+                             tag("span", [attr("class", "no")], &("#", r.n)),
                              tag("span", [attr("class", "tt")], inline(r.title)),
                              tag("span", [attr("class", "sub")], sub)))
 
@@ -310,8 +310,8 @@ proc updated*(d: Work): string =
   let clock = ($t).substr(11, 15)   # HH:MM; std/times has no format
   let sameDay = t.year == today.year and t.month == today.month and t.monthday == today.monthday
   let at = if sameDay: clock
-           else: MonthNames[ord(t.month) - 1] & " " & $t.monthday & " " & clock
-  result = capitalize(extractFilename(d.repo)) & ", updated " & at
+           else: &(MonthNames[ord(t.month) - 1], " ", t.monthday, " ", clock)
+  result = &(capitalize(extractFilename(d.repo)), ", updated ", at)
 
 proc indexPage(d: Work): Html =
   ## Three lanes, always in the same order, grouping the items by what they
@@ -325,8 +325,8 @@ proc indexPage(d: Work): Html =
       # no brief yet: it needs reading first
       let at = if r.cached.isNone: "review" else: lane(r.cached.get(Cached()).brief)
       if at == key: cards.add card(r, key)
-    board.add tag("section", [attr("class", "lane lane-" & key & (if cards.len > 0: "" else: " z")),
-                              attr("aria-labelledby", "lane-" & key)],
+    let cls = &("lane lane-", key, (if cards.len > 0: "" else: " z"))
+    board.add tag("section", [attr("class", cls), attr("aria-labelledby", "lane-" & key)],
                   tag("div", [attr("class", "sh")], tag("h2", [attr("id", "lane-" & key)], title),
                       tag("span", [attr("class", "c")], $cards.len)),
                   if cards.len > 0: tag("ul", [attr("class", "cards")], cards) else: Html(""))
@@ -406,12 +406,12 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
           let prev = if i > 0: some(nums[i - 1]) else: none[int]()
           let next = if i + 1 < nums.len: some(nums[i + 1]) else: none[int]()
           let p = &(dest, "/i", r.n, ".html")
-          doing = "write page " & $r.n
+          doing = &("write page ", r.n)
           writeAtomic(p, $itemPage(r, d, prev, next, titles))
         # the pages' CSS and JS, beside them so file mode works too
         for (name, text) in pageAssets:
           doing = "write " & name
-          writeAtomic(dest & "/" & name, text)
+          writeAtomic(&(dest, "/", name), text)
         var tips = initOrderedTable[string, string]()
         for r in d.items: tips[$r.n] = r.code.tip
         doing = "write tips.json"
@@ -419,5 +419,5 @@ proc build*(spath, dest: string; cfg = none[Config]()): Result[string, string] =
         doing = "write index.html"
         writeAtomic(dest & "/index.html", $indexPage(d))
       except ErrorCode as e:
-        return err[string, string]("cannot " & doing & " (" & $e & ")")
+        return err[string, string](&("cannot ", doing, " (", e, ")"))
       result = ok[string, string](dest & "/index.html")

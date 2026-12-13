@@ -80,7 +80,7 @@ block a_rebased_commit_is_the_sessions_and_its_code_is_one_diff:
   for i, (ts, cmd) in [("2026-11-09T11:59:58Z", "git commit -q -m 'fix: the bug'"),
                        ("2026-11-09T12:00:08Z", "git rebase -q upstream"),
                        ("2026-11-09T12:02:58Z", "git commit -q -am 'fix: follow-up'")]:
-    recs.add assistant(ts, tool = bash("t" & $i, cmd), cwd = rb)
+    recs.add assistant(ts, tool = bash(&("t", i), cmd), cwd = rb)
   writeJsonl(tmp() & "/rebased.jsonl", recs)
   let main = Transcript(owner: none[string](), recs: readJsonl(tmp() & "/rebased.jsonl"))
   let cms = sessionCommits(@[main])
@@ -107,13 +107,13 @@ block commits_are_matched_to_the_call_that_made_them:
   discard sh(rp, ["git", "worktree", "remove", wt])   # its HEAD reflog is gone now
   proc call(recs: var seq[string]; i: int; ts, cmd, done: string; rp = tmp() & "/calls") =
     ## A Bash call made at ts and its result at done.
-    recs.add assistant(ts, tool = bash("c" & $i, cmd), cwd = rp)
-    recs.add toolResult("c" & $i, done, rp)
+    recs.add assistant(ts, tool = bash(&("c", i), cmd), cwd = rp)
+    recs.add toolResult(&("c", i), done, rp)
   var main, agent: seq[string] = @[]
   # a call of 151 s
   call(main, 1, "2026-11-09T12:00:00Z", "git commit -q -m 'slow hook'", "2026-11-09T12:02:31Z")
   call(main, 2, "2026-11-09T12:05:00Z", "git commit -q -m nothing", "2026-11-09T12:05:01Z")
-  call(agent, 3, "2026-11-09T12:10:04Z", "cd " & wt & " && git commit -q -m 'agent fix'",
+  call(agent, 3, "2026-11-09T12:10:04Z", &("cd ", wt, " && git commit -q -m 'agent fix'"),
        "2026-11-09T12:10:06Z")
   writeJsonl(tmp() & "/main.jsonl", main)
   writeJsonl(tmp() & "/agent.jsonl", agent)

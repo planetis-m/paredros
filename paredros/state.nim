@@ -58,7 +58,7 @@ proc subGroup*(s: string; r: Regex; before = "", after = ""): string =
   var i = 0
   var (a, b) = findBounds(s, r, caps, 0)
   while a >= 0:
-    result.add s.substr(i, a - 1) & before & capture(s, caps, 0) & after
+    result.add &(s.substr(i, a - 1), before, capture(s, caps, 0), after)
     i = b + 1
     (a, b) = findBounds(s, r, caps, i)
   result.add s.substr(i)

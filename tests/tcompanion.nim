@@ -46,7 +46,7 @@ block companion_setup_builds_its_arguments:
   assert real(tmp() & "/wt/f7/repo") in dirs, "the fixer's worktree"
   let scratch = state("scratch", Sid)
   let allow = rules(args, "allow")
-  assert "Edit(/" & scratch & "/**)" in allow, "`//`: an absolute path"
+  assert &("Edit(/", scratch, "/**)") in allow, "`//`: an absolute path"
   for a in allow: assert "bin/paredros" notin a, "no paredros command: " & a
   let system = after(args, "--append-system-prompt")
   assert "Compare" notin system, "no config: no compare action"
@@ -54,11 +54,11 @@ block companion_setup_builds_its_arguments:
   assert Sid in system and scratch in system, "filled in"
   let args2 = argsOf(setup(Sid, spath, some(config.load("", example()).get(Config()))))[1]
   let home = getEnv("HOME")
-  assert "Bash(" & home & "/Projects/Nim/bin/nim r --nimcache:" & scratch & "/cache:*)" in
+  assert &("Bash(", home, "/Projects/Nim/bin/nim r --nimcache:", scratch, "/cache:*)") in
     rules(args2, "allow")
   assert "Compare with Nim, when the human asks" in after(args2, "--append-system-prompt")
   # no working directory is an error
-  let lost = tmp() & "/claude/projects/-lost/" & Solo & ".jsonl"
+  let lost = &(tmp(), "/claude/projects/-lost/", Solo, ".jsonl")
   writeJsonl(lost, [user("hi", "2026-11-09T10:00:00Z", tmp() & "/gone")])
   assert setup(Solo, lost).error("") == "cannot find the session's working directory"
 
@@ -76,7 +76,7 @@ block companion_may_run_only_reads:
   for f in ["", " --no-optional-locks"]:
     for w in ["push", "commit", "checkout", "reset", "rebase", "stash", "worktree", "branch",
               "config"]:
-      writes.add "git" & f & " " & w & " x"
+      writes.add &("git", f, " ", w, " x")
   for w in ["git -C /r commit -m x", "git --no-optional-locks -C /r push", "gh pr merge 3",
             me & " brief --force", "rm -rf x", "touch f", "sed -i s/a/b/ f"]:
     writes.add w

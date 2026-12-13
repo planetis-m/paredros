@@ -40,7 +40,7 @@ proc sh*(cwd: string; cmd: openArray[string]; date = "2026-11-09T08:05:00Z"): st
   for a in cmd: argv.add a
   let ran = run(argv, 60, cwd = cwd)
   let r = ran.get(Completed(code: -1, output: "", errors: ran.error("")))
-  if r.code != 0: quit cmd.join(" ") & ": " & r.errors
+  if r.code != 0: quit &(cmd.join(" "), ": ", r.errors)
   result = r.output.strip
 
 # ----------------------------------------------------- transcript records
@@ -89,7 +89,7 @@ proc spathOf*(sid: string): string =
   result = ""
   try:
     for (k, proj) in walkDir(path(tmp() & "/claude/projects")):
-      if fileExists($proj & "/" & sid & ".jsonl"): result = $proj & "/" & sid & ".jsonl"
+      if fileExists(&(proj, "/", sid, ".jsonl")): result = &(proj, "/", sid, ".jsonl")
   except:
     discard
   if result.len == 0: quit "no transcript for " & sid
@@ -115,8 +115,8 @@ proc fake*(split: openArray[(string, seq[string])] = []; brief = ""; raw = ""): 
   ## briefs' answer, JSON text; raw, when given, is the whole answer to every
   ## call. Returns the fresh directory the calls are recorded in.
   var n = 1
-  while dirExists(tmp() & "/calls-" & $n): inc n
-  result = tmp() & "/calls-" & $n
+  while dirExists(&(tmp(), "/calls-", n)): inc n
+  result = &(tmp(), "/calls-", n)
   try: createDir(path(result)) except: quit "no " & result
   var items: seq[Json] = @[]
   var housekeeping: seq[string] = @[]
@@ -133,7 +133,7 @@ proc fake*(split: openArray[(string, seq[string])] = []; brief = ""; raw = ""): 
   try:
     putEnv("FAKE_PLAN", tmp() & "/plan.json")
     putEnv("FAKE_LOG", result)
-    if not getEnv("PATH").startsWith(bin & ":"): putEnv("PATH", bin & ":" & getEnv("PATH"))
+    if not getEnv("PATH").startsWith(bin & ":"): putEnv("PATH", &(bin, ":", getEnv("PATH")))
   except:
     quit "cannot set the environment"
 
@@ -141,14 +141,14 @@ proc prompts*(log: string): seq[string] =
   ## What each call recorded in log got on stdin, in the order they started.
   result = @[]
   var n = 0
-  while fileExists(log & "/" & $n & "/prompt"):
-    result.add readText(log & "/" & $n & "/prompt")
+  while fileExists(&(log, "/", n, "/prompt")):
+    result.add readText(&(log, "/", n, "/prompt"))
     inc n
 
 proc argvOf*(log: string; n: int): seq[string] =
   ## The arguments call n recorded in log was given.
   result = @[]
-  var t = parseJson(readText(log & "/" & $n & "/argv"))
+  var t = parseJson(readText(&(log, "/", n, "/argv")))
   if not t.hasError and t.root.kind == JArray:
     for a in items(t.root): result.add a.getStr
 
@@ -205,17 +205,17 @@ proc setUp*() =
   discard sh(wt, ["git", "add", "."])
   discard sh(wt, ["git", "commit", "-q", "-m", "sem: reject the bad default"])
   let proj = root & "/claude/projects/-proj"
-  writeJsonl(proj & "/" & Sid & ".jsonl", [
+  writeJsonl(&(proj, "/", Sid, ".jsonl"), [
     user("fix the field default crash", "2026-11-09T08:00:00Z", repo).replace(
       "\"uuid\":\"u-2026-11-09T08:00:00Z\"", "\"uuid\":\"u0\""),
     assistant("2026-11-09T08:30:00Z", "The fix is done; the review agrees. Push it?"),
     user("looks fine, push it", "2026-11-09T08:31:00Z"),
     $(%{"type": "system", "subtype": "turn_duration", "timestamp": "2026-11-09T08:31:05Z"})])
-  let sub = proj & "/" & Sid & "/subagents"
+  let sub = &(proj, "/", Sid, "/subagents")
   writeJsonl(sub & "/agent-a1111111111111111.jsonl", [
     $(%{"type": %"user", "timestamp": %"2026-11-09T08:01:00Z",
         "message": %{"content": "Fix it in " & wt}}),
-    assistant("2026-11-09T08:04:30Z", tool = bash("t1", "cd " & wt & " && git commit -q -m x")),
+    assistant("2026-11-09T08:04:30Z", tool = bash("t1", &("cd ", wt, " && git commit -q -m x"))),
     assistant("2026-11-09T08:10:00Z", tool = tool("SubagentHandback", "t2", {"message":
       %"## Fix\n\nThe default is **typed** in `sem`.\n\n- one\n- two\n"}))])
   writeText(sub & "/agent-a1111111111111111.meta.json",
@@ -244,7 +244,7 @@ proc setUp*() =
   writeText(solo & "/notes.txt", "mine\n")   # the human's own commit, while the session ran
   discard sh(solo, ["git", "add", "."])
   discard sh(solo, ["git", "commit", "-q", "-m", "human: my notes"], "2026-11-09T10:25:00Z")
-  writeJsonl(root & "/claude/projects/-solo/" & Solo & ".jsonl", [
+  writeJsonl(&(root, "/claude/projects/-solo/", Solo, ".jsonl"), [
     user("fix the parser on empty input, then the quote escaping", "2026-11-09T10:00:00Z",
          solo),
     assistant("2026-11-09T10:05:00Z",
